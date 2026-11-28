@@ -4,13 +4,11 @@ import {
   CameraIcon,
   CheckIcon,
   CloseIcon,
-  CancelIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClipboardIcon,
   SparklesIcon,
-  HelpCircleIcon,
-  InfoCircleIcon
+  HelpCircleIcon
 } from './ui/CleanSlateIcons';
 import { CleanSlateButton } from './ui/CleanSlateButton';
 import { Transaction, Receipt } from '../types';
@@ -20,7 +18,7 @@ import { CameraReceiptModal } from './CameraReceiptModal';
 import { DocumentUploadType } from './UploadConfirmationModal';
 import { FORM_65_SECTIONED_CATEGORIES, normalizeForm65Category } from '../lib/form65Categories';
 import { formatCurrency } from '../lib/formatters';
-import { isProofRequiredForTransaction, getProofRequirementInfo } from '../lib/transactionUtils';
+import { getProofRequirementInfo } from '../lib/transactionUtils';
 
 interface DraftTxState {
   vendorName: string;
@@ -142,6 +140,17 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
     // Only re-initialize when modal transitions open -> closed -> open or explicit initialTransactionId changes while closed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialTransactionId]);
+
+  useEffect(() => {
+    if (!isOpen || isCameraOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isCameraOpen, onClose]);
 
   const queueTransactions = useMemo(() => {
     const txMap = new Map(transactions.map((t) => [t.id, t]));
@@ -424,15 +433,22 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
     ? 'Or select an existing prescription....'
     : 'Or select an existing receipt or document....';
 
-  const previewTxForCheck: Transaction = {
-    ...currentTx,
-    company: currentDraft.vendorName,
-    form65Category: currentDraft.category
-  };
-  const proofNeeded = isProofRequiredForTransaction(previewTxForCheck);
   const isConfirmedThisSession = confirmedInSessionIds.includes(currentTx.id);
   const hasNotesValue = currentDraft.notes !== undefined && currentDraft.notes !== '';
   const isNotesFloating = isNotesFocused || hasNotesValue;
+
+  const handleSkipCurrent = () => {
+    setValidationError(null);
+    const confirmedSet = new Set(confirmedInSessionIds);
+    const nextUnconfirmedAfter = queueTransactions.findIndex(
+      (t, idx) => idx > activeIndex && !confirmedSet.has(t.id)
+    );
+    if (nextUnconfirmedAfter !== -1) {
+      setActiveIndex(nextUnconfirmedAfter);
+    } else {
+      onClose();
+    }
+  };
 
   return (
     <>
@@ -441,7 +457,7 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
         onClick={onClose}
       >
         <div
-          className="bg-white text-[#101010] border-[1.5px] border-[#101010] rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-[6px_8px_0px_#000000] space-y-5 my-auto relative"
+          className="bg-[#fbf9f5] text-[#101010] border-[1.5px] border-[#101010] rounded-3xl p-6 sm:p-8 max-w-2xl w-full shadow-[6px_8px_0px_#000000] space-y-5 my-auto relative"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Hidden file picker */}
@@ -453,8 +469,8 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
             className="hidden"
           />
 
-          {/* Modal Header matching Mockup */}
-          <div className="space-y-1.5">
+          {/* Modal Header matching Updated Mockup */}
+          <div className="pb-4 border-b border-[#8c93fc]/25">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base sm:text-lg font-extrabold uppercase tracking-wide text-[#101010]">
@@ -471,16 +487,6 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
                 </span>
               )}
             </div>
-
-            {(currentTx.confirmationReason || proofNeeded) && (
-              <div className="mt-2 px-3.5 py-2 rounded-xl bg-[#fbf9f5] border border-[#b4b1fc] text-[11px] text-[#34314C] flex items-start gap-2 leading-snug">
-                <InfoCircleIcon className="w-4 h-4 text-[#6366f1] shrink-0 mt-0.5" />
-                <span>
-                  {currentTx.confirmationReason ||
-                    'Verify category and attach supporting proof so eligible non-discretionary deductions protect your monthly earnings.'}
-                </span>
-              </div>
-            )}
           </div>
 
           {/* Primary Upload / Camera Buttons */}
@@ -556,33 +562,32 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
             </div>
           )}
 
-          {/* Document Classification & Transaction Details Section */}
-          <div className="pt-5 border-t border-[#b4b1fc]/45 space-y-4">
-            <div className="space-y-2">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6e6b7b]">
-                Document Type
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                {DOC_TYPE_OPTIONS.map((typeOption) => {
-                  const isActive = currentDraft.documentType === typeOption;
-                  return (
-                    <CleanSlateButton
-                      key={typeOption}
-                      variant={isActive ? 'dark' : 'white'}
-                      size="xs"
-                      onClick={() => {
-                        const patch: Partial<DraftTxState> = { documentType: typeOption };
-                        if (typeOption === 'Prescription' && !currentDraft.category) {
-                          patch.category = 'Medical Condition Expenses';
-                        }
-                        updateCurrentDraft(patch);
-                      }}
-                    >
-                      {typeOption}
-                    </CleanSlateButton>
-                  );
-                })}
-              </div>
+          {/* Document Classification Pills & Transaction Details (>= 48px below upload buttons) */}
+          <div className="pt-5 space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {DOC_TYPE_OPTIONS.map((typeOption) => {
+                const isActive = currentDraft.documentType === typeOption;
+                return (
+                  <button
+                    key={typeOption}
+                    type="button"
+                    onClick={() => {
+                      const patch: Partial<DraftTxState> = { documentType: typeOption };
+                      if (typeOption === 'Prescription' && !currentDraft.category) {
+                        patch.category = 'Medical Condition Expenses';
+                      }
+                      updateCurrentDraft(patch);
+                    }}
+                    className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer select-none ${
+                      isActive
+                        ? 'bg-[#2f2c38] text-white border-[#101010]'
+                        : 'bg-[#e9e8ee] text-[#101010] border-[#101010]/25 hover:bg-[#dedde6]'
+                    }`}
+                  >
+                    {typeOption}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Transaction Confirmation Form */}
@@ -619,7 +624,11 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
                 clearAriaLabel="Clear Form 65 category"
                 onChange={(e) => updateCurrentDraft({ category: e.target.value })}
                 options={categoryOptions}
-                helpText="Confirm the statutory Form 65 line. Claiming eligible Non-Discretionary Medical Condition, Child Care, or Employment Expenses helps you retain more of your earnings."
+                helpText={
+                  currentTx.confirmationReason
+                    ? `${currentTx.confirmationReason} Claiming eligible Non-Discretionary expenses helps you retain more of your earnings.`
+                    : 'Confirm the statutory Form 65 line. Claiming eligible Non-Discretionary Medical Condition, Child Care, or Employment Expenses helps you retain more of your earnings.'
+                }
               />
             </div>
 
@@ -656,19 +665,18 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
               </div>
 
               <div className="relative shrink-0">
-                <CleanSlateButton
-                  variant="periwinkle"
-                  size="icon"
+                <button
+                  type="button"
                   onMouseEnter={() => setShowNotesHelp(true)}
                   onMouseLeave={() => setShowNotesHelp(false)}
                   onFocus={() => setShowNotesHelp(true)}
                   onBlur={() => setShowNotesHelp(false)}
-                  className="!p-1.5 cursor-help"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-[#7a8288] hover:text-[#5b56d6] hover:bg-[#8c93fc]/15 transition-colors cursor-help focus:outline-none focus:ring-2 focus:ring-[#b4b1fc]"
                   aria-label="Help information for Notes"
                   title="Explain why this expense is necessary or non-discretionary"
                 >
-                  <HelpCircleIcon className="w-4 h-4" />
-                </CleanSlateButton>
+                  <HelpCircleIcon className="w-5 h-5" />
+                </button>
                 {showNotesHelp && (
                   <div className="absolute right-0 bottom-full mb-2 z-50 w-64 p-2.5 rounded-xl bg-[#1d1a27] text-white text-xs shadow-xl border border-white/10 animate-in fade-in leading-relaxed pointer-events-none">
                     <div className="font-semibold text-[#b6b3ff] mb-0.5">Transaction Notes</div>
@@ -729,10 +737,11 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
                 <CleanSlateButton
                   variant="white"
                   size="md"
-                  leftIcon={CancelIcon}
-                  onClick={onClose}
+                  onClick={handleSkipCurrent}
+                  className="min-w-[110px]"
+                  title="Skip this transaction for now and move to the next item"
                 >
-                  Cancel
+                  Skip
                 </CleanSlateButton>
                 <CleanSlateButton
                   variant="dark-yellow"

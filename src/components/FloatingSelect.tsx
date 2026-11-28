@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDownIcon, CheckIcon, HelpCircleIcon, CloseIcon } from './ui/CleanSlateIcons';
-import { CleanSlateButton } from './ui/CleanSlateButton';
 
 export interface SelectOption {
   value: string;
@@ -235,20 +234,19 @@ export const FloatingSelect: React.FC<FloatingSelectProps> = ({
 
       {hasHelpIcon && (
         <div className="relative shrink-0">
-          <CleanSlateButton
-            variant="periwinkle"
-            size="icon"
+          <button
+            type="button"
             onClick={onHelpClick}
             onMouseEnter={() => setShowTooltip(true)}
             onMouseLeave={() => setShowTooltip(false)}
             onFocus={() => setShowTooltip(true)}
             onBlur={() => setShowTooltip(false)}
-            className="!p-1.5 cursor-help"
+            className="w-6 h-6 rounded-full flex items-center justify-center text-[#7a8288] hover:text-[#5b56d6] hover:bg-[#8c93fc]/15 transition-colors cursor-help focus:outline-none focus:ring-2 focus:ring-[#b4b1fc]"
             aria-label={`Help information for ${label}`}
             title={helpText || 'Help information'}
           >
-            <HelpCircleIcon className="w-4 h-4" />
-          </CleanSlateButton>
+            <HelpCircleIcon className="w-5 h-5" />
+          </button>
           {helpText && showTooltip && (
             <div className="absolute right-0 bottom-full mb-2 z-50 w-64 p-2.5 rounded-xl bg-[#1d1a27] text-white text-xs shadow-xl border border-white/10 animate-in fade-in leading-relaxed pointer-events-none">
               <div className="font-semibold text-[#b6b3ff] mb-0.5">{label}</div>

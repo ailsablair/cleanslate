@@ -301,18 +301,22 @@ export const UploadConfirmationModal: React.FC<UploadConfirmationModalProps> = (
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6e6b7b]">
                 Document Type
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {DOC_TYPE_OPTIONS.map((typeOption) => {
                   const isActive = documentType === typeOption;
                   return (
-                    <CleanSlateButton
+                    <button
                       key={typeOption}
-                      variant={isActive ? 'dark' : 'white'}
-                      size="xs"
+                      type="button"
                       onClick={() => handleDocumentTypeSelect(typeOption)}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer select-none ${
+                        isActive
+                          ? 'bg-[#2f2c38] text-white border-[#101010]'
+                          : 'bg-[#e9e8ee] text-[#101010] border-[#101010]/25 hover:bg-[#dedde6]'
+                      }`}
                     >
                       {typeOption}
-                    </CleanSlateButton>
+                    </button>
                   );
                 })}
               </div>
@@ -387,19 +391,18 @@ export const UploadConfirmationModal: React.FC<UploadConfirmationModalProps> = (
               </div>
 
               <div className="relative shrink-0">
-                <CleanSlateButton
-                  variant="periwinkle"
-                  size="icon"
+                <button
+                  type="button"
                   onMouseEnter={() => setShowNotesHelp(true)}
                   onMouseLeave={() => setShowNotesHelp(false)}
                   onFocus={() => setShowNotesHelp(true)}
                   onBlur={() => setShowNotesHelp(false)}
-                  className="!p-1.5 cursor-help"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-[#7a8288] hover:text-[#5b56d6] hover:bg-[#8c93fc]/15 transition-colors cursor-help focus:outline-none focus:ring-2 focus:ring-[#b4b1fc]"
                   aria-label="Help information for Notes"
                   title="Add Rx numbers, store details, or trustee explanation"
                 >
-                  <HelpCircleIcon className="w-4 h-4" />
-                </CleanSlateButton>
+                  <HelpCircleIcon className="w-5 h-5" />
+                </button>
                 {showNotesHelp && (
                   <div className="absolute right-0 bottom-full mb-2 z-50 w-64 p-2.5 rounded-xl bg-[#1d1a27] text-white text-xs shadow-xl border border-white/10 animate-in fade-in leading-relaxed pointer-events-none">
                     <div className="font-semibold text-[#b6b3ff] mb-0.5">Notes</div>
