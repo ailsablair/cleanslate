@@ -71,11 +71,39 @@ app.get('/api/litbot/agent-config', async (req, res) => {
   }
 });
 
-// LITbot Chat endpoint (BotPenguin AI Agent basis + Canadian BIA guidance + document analysis)
+// LITbot Chat endpoint (OpenAI primary when OPENAI_API_KEY configured, Gemini/BotPenguin/statutory fallbacks)
 app.post('/api/litbot/chat', async (req, res) => {
   try {
-    const { prompt, messages = [], attachments = [], contextProfile, sessionId } = req.body;
-    if (!prompt && (!attachments || attachments.length === 0)) {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 12000) : '';
+    const messages = Array.isArray(body.messages)
+      ? body.messages
+          .filter(
+            (m: any) =>
+              m &&
+              (m.role === 'user' || m.role === 'model') &&
+              typeof m.text === 'string'
+          )
+          .slice(-20)
+      : [];
+    const attachments = Array.isArray(body.attachments)
+      ? body.attachments
+          .filter(
+            (a: any) =>
+              a &&
+              typeof a.fileName === 'string' &&
+              typeof a.mimeType === 'string' &&
+              typeof a.base64 === 'string'
+          )
+          .slice(0, 5)
+      : [];
+    const contextProfile =
+      body.contextProfile && typeof body.contextProfile === 'object'
+        ? body.contextProfile
+        : undefined;
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.slice(0, 120) : undefined;
+
+    if (!prompt && attachments.length === 0) {
       return res.status(400).json({ error: 'prompt or attachments parameter is required' });
     }
 
@@ -89,8 +117,8 @@ app.post('/api/litbot/chat', async (req, res) => {
     );
     return res.json(result);
   } catch (error: any) {
-    console.error('Server error in /api/litbot/chat:', error);
-    return res.status(500).json({ error: error.message || 'Internal server error' });
+    console.error('Server error in /api/litbot/chat:', error?.message || error);
+    return res.status(500).json({ error: 'Unable to process LITbot request right now.' });
   }
 });
 

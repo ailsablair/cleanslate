@@ -12,7 +12,7 @@ import {
 import { CleanSlateButton } from './ui/CleanSlateButton';
 import { MonthlyReport, UserProfile, Receipt, Transaction } from '../types';
 import { formatCurrency } from '../lib/formatters';
-import { getFallbackLitBotResponse } from '../lib/litbotFallback';
+import { getFallbackLitBotResponse, buildLitBotContextSummary } from '../lib/litbotFallback';
 import { parseCsvStatement, parseOfxStatement } from '../lib/statementParser';
 import { parsePdfStatementInBrowser } from '../lib/pdfStatementParser';
 import { applyTransactionsToMonthlyReport } from '../lib/form65ReportUpdater';
@@ -81,13 +81,7 @@ export const LitBotReportAssistant: React.FC<LitBotReportAssistantProps> = ({
   const getOfflineFallbackResponse = (query: string): string => {
     return getFallbackLitBotResponse(
       query,
-      {
-        firstName: profile.firstName,
-        province: profile.province,
-        householdSize: profile.householdSize,
-        litName: profile.litName,
-        activeReportMonth: `${activeReport.month} ${activeReport.year}`
-      }
+      buildLitBotContextSummary(profile, activeReport, receipts)
     ).text;
   };
 
@@ -151,13 +145,7 @@ export const LitBotReportAssistant: React.FC<LitBotReportAssistantProps> = ({
         body: JSON.stringify({
           prompt: text,
           messages: historyForApi,
-          contextProfile: {
-            firstName: profile.firstName,
-            province: profile.province,
-            householdSize: profile.householdSize,
-            litName: profile.litName,
-            activeReportMonth: `${activeReport.month} ${activeReport.year}`
-          },
+          contextProfile: buildLitBotContextSummary(profile, activeReport, receipts),
           sessionId: chatSessionId
         })
       });

@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { getFallbackLitBotResponse } from '../lib/litbotFallback';
+import { getFallbackLitBotResponse, LitBotContextSummary } from '../lib/litbotFallback';
 import { LitBotKnowledgeArticle, findRelevantKnowledge } from '../lib/litbotKnowledge';
 import { mergeKnowledgeArticles } from './litbotKnowledgeStore';
 import { askBotPenguinAgent } from './botpenguinAgent';
@@ -48,6 +48,17 @@ CRITICAL STATUTORY RULES & COMMON CONFUSING QUESTIONS:
 DOCUMENT & IMAGE ANALYSIS:
 - When the user uploads bank statements, paystubs, receipts, or BIA documents: inspect payee names, amounts, dates, map them to exact Form 65 fields, flag internal transfers so nothing is double-counted, and note mandatory receipts.`;
 
+interface ChatAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  base64: string;
+}
+
+interface ChatMessageInput {
+  role: 'user' | 'model';
+  text: string;
+}
+
 function buildSystemInstruction(
   prompt: string,
   knowledgeArticles: LitBotKnowledgeArticle[]
@@ -82,18 +93,371 @@ CUSTOM TRAINED ARTICLES, STUDIES & REFERENCE GUIDES (USE & CITE BY TITLE WHEN RE
 ${knowledgeBlock}`;
 }
 
+function buildDebtorContextBlock(contextProfile?: LitBotContextSummary): string {
+  if (!contextProfile) return '';
+
+  const lines: string[] = [
+    `Debtor: ${contextProfile.firstName || 'Debtor'}`,
+    `Household Size: ${contextProfile.householdSize || 2}`,
+    `Province: ${contextProfile.province || 'BC'}`,
+    `Appointed LIT: ${contextProfile.litName || 'Sarah Jenkins, LIT'}`,
+    `Current Surplus Payment Estimate: $${contextProfile.surplusPayment ?? 159}/mo`
+  ];
+
+  if (contextProfile.activeThreshold) {
+    lines.push(`Active OSB Allowance Threshold: $${contextProfile.activeThreshold}/mo`);
+  }
+  if (contextProfile.activeReportMonth) {
+    lines.push(`Active Form 65 Period: ${contextProfile.activeReportMonth}`);
+  }
+
+  if (contextProfile.reportSummary) {
+    const rs = contextProfile.reportSummary;
+    lines.push(
+      `Active Report (${rs.monthLabel}, Status: ${rs.status}): Gross Net Family Income = $${rs.totalGrossIncome.toFixed(
+        2
+      )}, Non-Discretionary Deductions = $${rs.totalNonDiscretionary.toFixed(
+        2
+      )}, Discretionary Living Expenses = $${rs.totalDiscretionary.toFixed(
+        2
+      )}, OSB Threshold = $${rs.householdThreshold.toFixed(
+        2
+      )}, Estimated Monthly Surplus Payment = $${rs.estimatedSurplusPayment.toFixed(2)}`
+    );
+  }
+
+  if (typeof contextProfile.receiptsCount === 'number') {
+    lines.push(`Receipts Vault Count: ${contextProfile.receiptsCount} document(s)`);
+  }
+
+  if (Array.isArray(contextProfile.recentReceipts) && contextProfile.recentReceipts.length > 0) {
+    const receiptList = contextProfile.recentReceipts
+      .map(
+        (r) =>
+          `${r.title} (${r.category}, $${Number(r.amount || 0).toFixed(2)}, ${r.date}, ${
+            r.hasFile ? 'file attached' : 'missing proof file'
+          })`
+      )
+      .join('; ');
+    lines.push(`Recent Receipts Vault Items: ${receiptList}`);
+  }
+
+  return `[LIVE CLEANSLATE DEBTOR CONTEXT]\n${lines.join('\n')}`;
+}
+
+function buildPromptWithContext(prompt: string, contextProfile?: LitBotContextSummary): string {
+  const ctxBlock = buildDebtorContextBlock(contextProfile);
+  if (!ctxBlock) return prompt;
+  return `${ctxBlock}\n\nUser Question: ${prompt}`;
+}
+
+function normalizeDataUrl(base64OrDataUrl: string, mimeType: string): string {
+  const trimmed = base64OrDataUrl.trim();
+  if (trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  return `data:${mimeType || 'application/octet-stream'};base64,${trimmed}`;
+}
+
+async function callOpenAIForLitBot(
+  openAiKey: string,
+  systemInstruction: string,
+  fullPrompt: string,
+  messages: ChatMessageInput[],
+  attachments: ChatAttachmentInput[]
+): Promise<{ text: string; provider: 'openai'; model: string } | null> {
+  const hasAttachments = attachments.length > 0;
+  const openAiMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: any }> = [
+    {
+      role: 'system',
+      content: systemInstruction
+    }
+  ];
+
+  if (Array.isArray(messages) && messages.length > 0) {
+    const recent = messages
+      .slice(-12)
+      .filter((m) => m && typeof m.text === 'string' && m.text.trim().length > 0);
+
+    for (const msg of recent) {
+      const role = msg.role === 'user' ? 'user' : 'assistant';
+      const last = openAiMessages[openAiMessages.length - 1];
+      if (last && last.role === role && typeof last.content === 'string') {
+        last.content = `${last.content}\n\n${msg.text.trim()}`;
+      } else {
+        openAiMessages.push({
+          role,
+          content: msg.text.trim()
+        });
+      }
+    }
+  }
+
+  let currentUserContent: any = fullPrompt;
+
+  if (hasAttachments) {
+    const parts: any[] = [{ type: 'text', text: fullPrompt }];
+
+    for (const att of attachments) {
+      if (!att?.base64) continue;
+      const mime = (att.mimeType || 'application/octet-stream').toLowerCase();
+      const lowerName = (att.fileName || '').toLowerCase();
+
+      if (mime.startsWith('image/')) {
+        parts.push({
+          type: 'image_url',
+          image_url: {
+            url: normalizeDataUrl(att.base64, mime),
+            detail: 'high'
+          }
+        });
+      } else if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) {
+        parts.push({
+          type: 'file',
+          file: {
+            filename: att.fileName || 'statement.pdf',
+            file_data: normalizeDataUrl(att.base64, 'application/pdf')
+          }
+        });
+      } else if (
+        mime.startsWith('text/') ||
+        lowerName.endsWith('.csv') ||
+        lowerName.endsWith('.txt') ||
+        lowerName.endsWith('.ofx') ||
+        lowerName.endsWith('.qfx')
+      ) {
+        try {
+          const rawB64 = att.base64.replace(/^data:[^;]+;base64,/, '');
+          const decoded = Buffer.from(rawB64, 'base64').toString('utf8').slice(0, 12000);
+          parts.push({
+            type: 'text',
+            text: `[Attached file: ${att.fileName}]\n${decoded}`
+          });
+        } catch {
+          parts.push({
+            type: 'text',
+            text: `[Attached document: ${att.fileName} (${mime})]`
+          });
+        }
+      } else {
+        parts.push({
+          type: 'text',
+          text: `[Attached file: ${att.fileName || 'document'} (${mime})]`
+        });
+      }
+    }
+
+    currentUserContent = parts;
+  }
+
+  openAiMessages.push({
+    role: 'user',
+    content: currentUserContent
+  });
+
+  const modelsToTry = hasAttachments ? ['gpt-4o', 'gpt-4o-mini'] : ['gpt-4o-mini', 'gpt-4o'];
+  const timeoutMs = hasAttachments ? 30000 : 20000;
+
+  for (const model of modelsToTry) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openAiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: openAiMessages,
+          temperature: 0.35,
+          max_tokens: 1400
+        }),
+        signal: controller.signal
+      });
+
+      clearTimeout(timer);
+
+      if (!response.ok) {
+        const errText = await response.text().catch(() => '');
+        console.warn(
+          `OpenAI LITbot model ${model} returned HTTP ${response.status}${
+            errText ? `: ${errText.slice(0, 200)}` : ''
+          }`
+        );
+        continue;
+      }
+
+      const data: any = await response.json();
+      const rawContent = data?.choices?.[0]?.message?.content;
+      const textOutput =
+        typeof rawContent === 'string'
+          ? rawContent.trim()
+          : Array.isArray(rawContent)
+            ? rawContent
+                .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+                .join('\n')
+                .trim()
+            : '';
+
+      if (textOutput) {
+        return {
+          text: textOutput,
+          provider: 'openai',
+          model
+        };
+      }
+    } catch (err: any) {
+      clearTimeout(timer);
+      console.warn(`OpenAI LITbot model ${model} attempt failed:`, err?.message || err);
+    }
+  }
+
+  return null;
+}
+
 export async function processLitBotChatRequest(
   prompt: string,
-  messages: Array<{ role: 'user' | 'model'; text: string }> = [],
-  attachments: Array<{ fileName: string; mimeType: string; base64: string }> = [],
-  contextProfile?: any,
-  clientKnowledgeArticles: LitBotKnowledgeArticle[] = [],
+  messages: ChatMessageInput[] = [],
+  attachments: ChatAttachmentInput[] = [],
+  contextProfile?: LitBotContextSummary,
+  _clientKnowledgeArticles: LitBotKnowledgeArticle[] = [],
   sessionId?: string
 ) {
   const mergedKnowledge = mergeKnowledgeArticles([]);
   const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+  const systemInstruction = buildSystemInstruction(prompt, mergedKnowledge);
+  const fullPrompt = buildPromptWithContext(prompt, contextProfile);
 
-  // 1. Primary Basis: BotPenguin AI Agent for conversational Q&A (when no binary file attachment is uploaded)
+  // 1. Primary AI Provider: OpenAI (when OPENAI_API_KEY is configured in server environment)
+  const openAiKey = process.env.OPENAI_API_KEY?.trim();
+  if (openAiKey && openAiKey !== 'MY_OPENAI_API_KEY') {
+    const openAiResult = await callOpenAIForLitBot(
+      openAiKey,
+      systemInstruction,
+      fullPrompt,
+      messages,
+      attachments
+    );
+    if (openAiResult) {
+      return openAiResult;
+    }
+  }
+
+  // 2. Secondary AI Provider: Gemini (when GEMINI_API_KEY is configured)
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiApiKey && geminiApiKey !== 'MY_GEMINI_API_KEY') {
+    try {
+      const ai = new GoogleGenAI({
+        apiKey: geminiApiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build'
+          }
+        }
+      });
+
+      const contents: any[] = [];
+
+      if (Array.isArray(messages) && messages.length > 0) {
+        const recent = messages.slice(-8).filter((m) => m && m.text && m.text.trim().length > 0);
+        const firstUserIdx = recent.findIndex((m) => m.role === 'user');
+        const trimmedHistory = firstUserIdx >= 0 ? recent.slice(firstUserIdx) : [];
+
+        for (const msg of trimmedHistory) {
+          const role = msg.role === 'user' ? 'user' : 'model';
+          const last = contents[contents.length - 1];
+          if (last && last.role === role) {
+            last.parts.push({ text: msg.text });
+          } else {
+            contents.push({
+              role,
+              parts: [{ text: msg.text }]
+            });
+          }
+        }
+      }
+
+      const currentParts: any[] = [];
+      if (hasAttachments) {
+        for (const att of attachments) {
+          if (att.base64 && att.mimeType) {
+            const cleanBase64 = att.base64.replace(/^data:[^;]+;base64,/, '');
+            currentParts.push({
+              inlineData: {
+                mimeType: att.mimeType,
+                data: cleanBase64
+              }
+            });
+          }
+        }
+      }
+
+      currentParts.push({ text: fullPrompt });
+
+      const lastEntry = contents[contents.length - 1];
+      if (lastEntry && lastEntry.role === 'user') {
+        lastEntry.parts.push(...currentParts);
+      } else {
+        contents.push({
+          role: 'user',
+          parts: currentParts
+        });
+      }
+
+      const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<T>((_, reject) =>
+            setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
+          )
+        ]);
+
+      const modelsToTry = hasAttachments
+        ? ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+        : ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
+
+      let lastError: any = null;
+
+      for (const model of modelsToTry) {
+        try {
+          const config: any = { systemInstruction };
+          if (model === 'gemini-4-hydrogen') {
+            config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
+
+          const timeoutMs = model === 'gemini-3.1-flash-lite' ? 16000 : 25000;
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model,
+              contents,
+              config
+            }),
+            timeoutMs,
+            model
+          );
+
+          const textOutput = response.text;
+          if (textOutput && textOutput.trim().length > 0) {
+            return { text: textOutput, provider: 'gemini' };
+          }
+        } catch (err) {
+          lastError = err;
+          console.warn(`LITbot model ${model} attempt failed, trying fallback...`, err);
+        }
+      }
+
+      if (lastError) {
+        console.error('All Gemini model attempts failed in processLitBotChatRequest:', lastError);
+      }
+    } catch (error: any) {
+      console.error('Error executing Gemini API in processLitBotChatRequest:', error);
+    }
+  }
+
+  // 3. Tertiary Provider: BotPenguin AI Agent for conversational Q&A (no binary attachments)
   if (!hasAttachments) {
     try {
       const bpReply = await askBotPenguinAgent(prompt, sessionId || 'cleanslate-default', 18000);
@@ -105,136 +469,10 @@ export async function processLitBotChatRequest(
         };
       }
     } catch (bpErr) {
-      console.warn('BotPenguin primary agent failed, falling back cleanly:', bpErr);
+      console.warn('BotPenguin fallback agent failed, using local statutory engine:', bpErr);
     }
   }
 
-  // 2. Multimodal attachment path OR resilient Gemini fallback
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    console.warn('GEMINI_API_KEY is not set in environment. Falling back to local statutory response engine.');
-    return getFallbackLitBotResponse(prompt, contextProfile, mergedKnowledge);
-  }
-
-  try {
-    const ai = new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build'
-        }
-      }
-    });
-
-    const contents: any[] = [];
-
-    if (Array.isArray(messages) && messages.length > 0) {
-      const recent = messages.slice(-8).filter((m) => m && m.text && m.text.trim().length > 0);
-      const firstUserIdx = recent.findIndex((m) => m.role === 'user');
-      const trimmedHistory = firstUserIdx >= 0 ? recent.slice(firstUserIdx) : [];
-
-      for (const msg of trimmedHistory) {
-        const role = msg.role === 'user' ? 'user' : 'model';
-        const last = contents[contents.length - 1];
-        if (last && last.role === role) {
-          last.parts.push({ text: msg.text });
-        } else {
-          contents.push({
-            role,
-            parts: [{ text: msg.text }]
-          });
-        }
-      }
-    }
-
-    const currentParts: any[] = [];
-    if (hasAttachments) {
-      for (const att of attachments) {
-        if (att.base64 && att.mimeType) {
-          const cleanBase64 = att.base64.replace(/^data:[^;]+;base64,/, '');
-          currentParts.push({
-            inlineData: {
-              mimeType: att.mimeType,
-              data: cleanBase64
-            }
-          });
-        }
-      }
-    }
-
-    let fullPrompt = prompt;
-    if (contextProfile) {
-      const extraSimContext = contextProfile.activeThreshold
-        ? `, Active OSB Threshold: $${contextProfile.activeThreshold}/mo`
-        : '';
-      const extraReportContext = contextProfile.activeReportMonth
-        ? `, Active Form 65 Period: ${contextProfile.activeReportMonth}`
-        : '';
-      fullPrompt = `[Debtor Profile Context: ${contextProfile.firstName || 'Debtor'}, Household Size: ${contextProfile.householdSize || 2}, Province: ${contextProfile.province || 'BC'}, LIT: ${contextProfile.litName || 'Sarah Jenkins, LIT'}, Current Surplus Payment: $${contextProfile.surplusPayment ?? 159}/mo${extraSimContext}${extraReportContext}]\n\nUser Question: ${prompt}`;
-    }
-
-    currentParts.push({ text: fullPrompt });
-
-    const lastEntry = contents[contents.length - 1];
-    if (lastEntry && lastEntry.role === 'user') {
-      lastEntry.parts.push(...currentParts);
-    } else {
-      contents.push({
-        role: 'user',
-        parts: currentParts
-      });
-    }
-
-    const systemInstruction = buildSystemInstruction(prompt, mergedKnowledge);
-
-    const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
-      Promise.race([
-        promise,
-        new Promise<T>((_, reject) =>
-          setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
-        )
-      ]);
-
-    const modelsToTry = hasAttachments
-      ? ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
-      : ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
-
-    let lastError: any = null;
-
-    for (const model of modelsToTry) {
-      try {
-        const config: any = { systemInstruction };
-        if (model === 'gemini-4-hydrogen') {
-          config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-        }
-
-        const timeoutMs = model === 'gemini-3.1-flash-lite' ? 16000 : 25000;
-        const response = await withTimeout(
-          ai.models.generateContent({
-            model,
-            contents,
-            config
-          }),
-          timeoutMs,
-          model
-        );
-
-        const textOutput = response.text;
-        if (textOutput && textOutput.trim().length > 0) {
-          return { text: textOutput, provider: 'gemini' };
-        }
-      } catch (err) {
-        lastError = err;
-        console.warn(`LITbot model ${model} attempt failed, trying fallback...`, err);
-      }
-    }
-
-    if (lastError) {
-      console.error('All Gemini model attempts failed in processLitBotChatRequest:', lastError);
-    }
-    return getFallbackLitBotResponse(prompt, contextProfile, mergedKnowledge);
-  } catch (error: any) {
-    console.error('Error executing Gemini API in processLitBotChatRequest:', error);
-    return getFallbackLitBotResponse(prompt, contextProfile, mergedKnowledge);
-  }
+  // 4. Deterministic Statutory Fallback Engine
+  return getFallbackLitBotResponse(prompt, contextProfile, mergedKnowledge);
 }

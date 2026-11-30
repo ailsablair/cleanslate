@@ -12,7 +12,7 @@ import {
 } from './ui/CleanSlateIcons';
 import { CleanSlateButton } from './ui/CleanSlateButton';
 import { UserProfile, MonthlyReport, Receipt } from '../types';
-import { getFallbackLitBotResponse } from '../lib/litbotFallback';
+import { getFallbackLitBotResponse, buildLitBotContextSummary } from '../lib/litbotFallback';
 
 interface LitBotViewProps {
   profile: UserProfile;
@@ -40,6 +40,8 @@ interface ChatMessage {
 
 export const LitBotView: React.FC<LitBotViewProps> = ({
   profile,
+  activeReport,
+  receipts,
   onNavigateToReports
 }) => {
   const [chatSessionId, setChatSessionId] = useState<string>(() => `litbot-main-${Date.now()}`);
@@ -150,6 +152,8 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
     setAttachments([]);
     setIsSending(true);
 
+    const contextSummary = buildLitBotContextSummary(profile, activeReport, receipts);
+
     const requestBody = JSON.stringify({
       prompt: textToSubmit,
       messages: messages.map((m) => ({ role: m.role, text: m.text })),
@@ -158,13 +162,7 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
         mimeType: a.mimeType,
         base64: a.base64
       })),
-      contextProfile: {
-        firstName: profile.firstName,
-        province: profile.province,
-        householdSize: profile.householdSize,
-        litName: profile.litName,
-        surplusPayment: 159
-      },
+      contextProfile: contextSummary,
       sessionId: chatSessionId
     });
 
@@ -192,13 +190,7 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
       const resolvedText =
         data?.text && data.text.trim().length > 0
           ? data.text
-          : getFallbackLitBotResponse(textToSubmit, {
-              firstName: profile.firstName,
-              province: profile.province,
-              householdSize: profile.householdSize,
-              litName: profile.litName,
-              surplusPayment: 159
-            }).text;
+          : getFallbackLitBotResponse(textToSubmit, contextSummary).text;
 
       const botMessage: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
@@ -210,13 +202,7 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
       setMessages((prev) => [...prev, botMessage]);
     } catch (err: any) {
       console.error('Error sending message to LITbot:', err);
-      const fallback = getFallbackLitBotResponse(textToSubmit, {
-        firstName: profile.firstName,
-        province: profile.province,
-        householdSize: profile.householdSize,
-        litName: profile.litName,
-        surplusPayment: 159
-      });
+      const fallback = getFallbackLitBotResponse(textToSubmit, contextSummary);
       const fallbackBotMessage: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
         role: 'model',

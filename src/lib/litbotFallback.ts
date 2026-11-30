@@ -1,5 +1,25 @@
 import { LitBotKnowledgeArticle, findRelevantKnowledge } from './litbotKnowledge';
 
+import { MonthlyReport, Receipt, UserProfile } from '../types';
+
+export interface LitBotReportContextSummary {
+  monthLabel: string;
+  status: string;
+  totalGrossIncome: number;
+  totalNonDiscretionary: number;
+  totalDiscretionary: number;
+  householdThreshold: number;
+  estimatedSurplusPayment: number;
+}
+
+export interface LitBotReceiptSummaryItem {
+  title: string;
+  category: string;
+  amount: number;
+  date: string;
+  hasFile: boolean;
+}
+
 export interface LitBotContextSummary {
   firstName?: string;
   province?: string;
@@ -8,6 +28,89 @@ export interface LitBotContextSummary {
   surplusPayment?: number;
   activeThreshold?: number;
   activeReportMonth?: string;
+  reportSummary?: LitBotReportContextSummary;
+  receiptsCount?: number;
+  recentReceipts?: LitBotReceiptSummaryItem[];
+}
+
+export function buildLitBotContextSummary(
+  profile: UserProfile,
+  activeReport?: MonthlyReport,
+  receipts?: Receipt[]
+): LitBotContextSummary {
+  const householdSize = profile.householdSize || 2;
+  const householdThreshold =
+    householdSize === 1 ? 2400 : householdSize === 2 ? 2980 : householdSize === 3 ? 3600 : householdSize === 4 ? 4200 : 4800;
+
+  let reportSummary: LitBotReportContextSummary | undefined;
+  let estimatedSurplus = 159;
+
+  if (activeReport) {
+    const debtorIncome = Object.values(activeReport.income.debtor).reduce(
+      (sum, val) => sum + Number(val || 0),
+      0
+    );
+    const spouseIncome = Object.values(activeReport.income.spouse).reduce(
+      (sum, val) => sum + Number(val || 0),
+      0
+    );
+    const totalGrossIncome = Number((debtorIncome + spouseIncome).toFixed(2));
+    const totalNonDiscretionary = Number(
+      (
+        Object.values(activeReport.nonDiscretionary)
+          .filter((val) => typeof val === 'number')
+          .reduce((sum, val) => sum + Number(val || 0), 0) as number
+      ).toFixed(2)
+    );
+    const sumObj = (obj: Record<string, any>) =>
+      Object.values(obj || {}).reduce((acc: number, v) => acc + Number(v || 0), 0);
+    const totalDiscretionary = Number(
+      (
+        sumObj(activeReport.discretionary.housing) +
+        sumObj(activeReport.discretionary.personal) +
+        sumObj(activeReport.discretionary.medical) +
+        sumObj(activeReport.discretionary.dayToDay) +
+        sumObj(activeReport.discretionary.transportation) +
+        sumObj(activeReport.discretionary.insurance) +
+        sumObj(activeReport.discretionary.payments)
+      ).toFixed(2)
+    );
+    const netSurplusBasis = Math.max(0, totalGrossIncome - totalNonDiscretionary);
+    estimatedSurplus = Math.round(Math.max(0, (netSurplusBasis - householdThreshold) * 0.5));
+
+    reportSummary = {
+      monthLabel: `${activeReport.month} ${activeReport.year}`,
+      status: activeReport.status,
+      totalGrossIncome,
+      totalNonDiscretionary,
+      totalDiscretionary,
+      householdThreshold,
+      estimatedSurplusPayment: estimatedSurplus
+    };
+  }
+
+  const recentReceipts = Array.isArray(receipts)
+    ? receipts.slice(0, 8).map((r) => ({
+        title: r.title,
+        category: r.category,
+        amount: Number(r.amount || 0),
+        date: r.date,
+        hasFile: Boolean(r.fileUrl || r.fileName)
+      }))
+    : undefined;
+
+  return {
+    firstName: profile.firstName,
+    province: profile.province,
+    householdSize,
+    litName: profile.litName,
+    surplusPayment: estimatedSurplus,
+    activeThreshold: householdThreshold,
+    activeReportMonth: activeReport ? `${activeReport.month} ${activeReport.year}` : undefined,
+    reportSummary,
+    receiptsCount: Array.isArray(receipts) ? receipts.length : undefined,
+    recentReceipts
+  };
 }
 
 export function getFallbackLitBotResponse(
