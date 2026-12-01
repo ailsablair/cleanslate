@@ -355,7 +355,7 @@ export function generateMonthlyReportPDF({
   currentY += 10;
 
   // 6. VERIFIED RECEIPT VAULT & PROOF TOTALS
-  renderSectionHeader('4. Verified Proof & Statutory Receipt Vault', `${receipts.length} Documents Registered`);
+  renderSectionHeader('4. Documents, Prescriptions & Receipts Vault', `${receipts.length} Documents Registered`);
 
   const monthReceipts = receipts.filter(r => !r.reportMonth || r.reportMonth.toLowerCase().includes(report.month.toLowerCase()));
   const displayReceipts = monthReceipts.length > 0 ? monthReceipts : receipts;

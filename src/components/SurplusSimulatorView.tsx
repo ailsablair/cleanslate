@@ -29,6 +29,7 @@ interface Message {
   text: string;
   time: string;
   highlight?: string;
+  sources?: Array<{ title: string; url: string }>;
 }
 
 export const SurplusSimulatorView: React.FC<SurplusSimulatorViewProps> = ({
@@ -153,11 +154,17 @@ export const SurplusSimulatorView: React.FC<SurplusSimulatorViewProps> = ({
       }
 
       const data = await response.json();
+      const verifiedSources = Array.isArray(data?.sources)
+        ? data.sources.filter(
+            (s: any) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)
+          )
+        : undefined;
       const botMsg: Message = {
         id: 'b_' + Date.now(),
         sender: 'litbot',
         text: data.text || getLocalSimulatorFallback(q),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sources: verifiedSources && verifiedSources.length > 0 ? verifiedSources : undefined
       };
       setMessages(prev => [...prev, botMsg]);
     } catch {
@@ -531,18 +538,48 @@ export const SurplusSimulatorView: React.FC<SurplusSimulatorViewProps> = ({
                   {msg.text.split('\n').map((line, lIdx) => {
                     const trimmed = line.trim();
                     if (!trimmed) return <div key={lIdx} className="h-1" />;
-                    const formatted = line.replace(/^#{2,3}\s+/, '').split(/(\*\*[^*]+\*\*)/g).map((part, pIdx) =>
-                      part.startsWith('**') && part.endsWith('**') ? (
+                    const formatted = line.replace(/^#{2,3}\s+/, '').split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*)/g).map((part, pIdx) => {
+                      const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+                      if (linkMatch) {
+                        return (
+                          <a
+                            key={pIdx}
+                            href={linkMatch[2]}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-[#5b56d6] underline underline-offset-2"
+                          >
+                            {linkMatch[1]}
+                          </a>
+                        );
+                      }
+                      return part.startsWith('**') && part.endsWith('**') ? (
                         <strong key={pIdx} className="font-bold">{part.slice(2, -2)}</strong>
                       ) : (
                         part
-                      )
-                    );
+                      );
+                    });
                     if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
                       return <div key={lIdx} className="font-extrabold text-xs text-[#101010] pt-1">{formatted}</div>;
                     }
                     return <p key={lIdx}>{formatted}</p>;
                   })}
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="pt-2 mt-2 border-t border-[#d8d9f8] flex flex-wrap gap-1.5">
+                      {msg.sources.map((src, sIdx) => (
+                        <a
+                          key={sIdx}
+                          href={src.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f4f4fc] border border-[#8c93fc]/40 text-[10px] font-semibold text-[#4740b8] max-w-[200px] truncate"
+                          title={src.url}
+                        >
+                          {src.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

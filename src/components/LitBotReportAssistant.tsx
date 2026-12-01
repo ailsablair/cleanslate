@@ -33,6 +33,7 @@ interface ChatMessage {
   sender: 'bot' | 'user';
   text: string;
   time: string;
+  sources?: Array<{ title: string; url: string }>;
   clarificationData?: {
     id: string;
     type: 'choice' | 'proof';
@@ -91,13 +92,27 @@ export const LitBotReportAssistant: React.FC<LitBotReportAssistantProps> = ({
       if (!trimmed) return <div key={idx} className="h-1.5" />;
 
       const formatBold = (txt: string) =>
-        txt.split(/(\*\*[^*]+\*\*)/g).map((part, pIdx) =>
-          part.startsWith('**') && part.endsWith('**') ? (
+        txt.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*)/g).map((part, pIdx) => {
+          const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+          if (linkMatch) {
+            return (
+              <a
+                key={pIdx}
+                href={linkMatch[2]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#b6b3ff] underline underline-offset-2 hover:text-[#fbf050]"
+              >
+                {linkMatch[1]}
+              </a>
+            );
+          }
+          return part.startsWith('**') && part.endsWith('**') ? (
             <strong key={pIdx} className="font-bold text-white">{part.slice(2, -2)}</strong>
           ) : (
             part
-          )
-        );
+          );
+        });
 
       if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
         return (
@@ -155,11 +170,17 @@ export const LitBotReportAssistant: React.FC<LitBotReportAssistantProps> = ({
       }
 
       const data = await response.json();
+      const verifiedSources = Array.isArray(data?.sources)
+        ? data.sources.filter(
+            (s: any) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)
+          )
+        : undefined;
       const botMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
         sender: 'bot',
         text: data.text || getOfflineFallbackResponse(text),
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sources: verifiedSources && verifiedSources.length > 0 ? verifiedSources : undefined
       };
       setMessages((prev) => [...prev, botMsg]);
     } catch {
@@ -454,7 +475,25 @@ export const LitBotReportAssistant: React.FC<LitBotReportAssistantProps> = ({
               {msg.sender === 'user' ? (
                 <p>{msg.text}</p>
               ) : (
-                renderAssistantText(msg.text)
+                <>
+                  {renderAssistantText(msg.text)}
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="pt-2 mt-2 border-t border-white/15 flex flex-wrap gap-1.5">
+                      {msg.sources.map((src, sIdx) => (
+                        <a
+                          key={sIdx}
+                          href={src.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-[#b6b3ff] max-w-[200px] truncate transition"
+                          title={src.url}
+                        >
+                          {src.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               {/* Interactive Clarification Card inside Chat */}

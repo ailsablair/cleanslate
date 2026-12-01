@@ -1,6 +1,6 @@
 import { LitBotKnowledgeArticle, findRelevantKnowledge } from './litbotKnowledge';
 
-import { MonthlyReport, Receipt, UserProfile } from '../types';
+import { BankAccount, MonthlyReport, Receipt, Transaction, UserProfile } from '../types';
 
 export interface LitBotReportContextSummary {
   monthLabel: string;
@@ -20,23 +20,45 @@ export interface LitBotReceiptSummaryItem {
   hasFile: boolean;
 }
 
+export interface LitBotPendingTxSummaryItem {
+  company: string;
+  amount: number;
+  date: string;
+  category?: string;
+}
+
+export interface LitBotAccountSummaryItem {
+  institution: string;
+  name: string;
+  accountType: string;
+  balance: number;
+}
+
 export interface LitBotContextSummary {
   firstName?: string;
   province?: string;
   householdSize?: number;
   litName?: string;
+  litFirm?: string;
+  litEmail?: string;
+  litPhone?: string;
   surplusPayment?: number;
   activeThreshold?: number;
   activeReportMonth?: string;
   reportSummary?: LitBotReportContextSummary;
   receiptsCount?: number;
   recentReceipts?: LitBotReceiptSummaryItem[];
+  needsReviewCount?: number;
+  pendingTransactions?: LitBotPendingTxSummaryItem[];
+  connectedAccounts?: LitBotAccountSummaryItem[];
 }
 
 export function buildLitBotContextSummary(
   profile: UserProfile,
   activeReport?: MonthlyReport,
-  receipts?: Receipt[]
+  receipts?: Receipt[],
+  transactions?: Transaction[],
+  accounts?: BankAccount[]
 ): LitBotContextSummary {
   const householdSize = profile.householdSize || 2;
   const householdThreshold =
@@ -99,17 +121,45 @@ export function buildLitBotContextSummary(
       }))
     : undefined;
 
+  const needsReview = Array.isArray(transactions)
+    ? transactions.filter((t) => !t.isCategorized || t.needsConfirmation)
+    : [];
+
+  const pendingTransactions = Array.isArray(transactions)
+    ? needsReview.slice(0, 10).map((t) => ({
+        company: t.company,
+        amount: Number(t.amount || 0),
+        date: t.date,
+        category: t.form65Category || t.category
+      }))
+    : undefined;
+
+  const connectedAccounts = Array.isArray(accounts)
+    ? accounts.slice(0, 8).map((a) => ({
+        institution: a.institution,
+        name: a.name,
+        accountType: a.accountType,
+        balance: Number(a.balance || 0)
+      }))
+    : undefined;
+
   return {
     firstName: profile.firstName,
     province: profile.province,
     householdSize,
     litName: profile.litName,
+    litFirm: profile.litFirm,
+    litEmail: profile.litEmail,
+    litPhone: profile.litPhone,
     surplusPayment: estimatedSurplus,
     activeThreshold: householdThreshold,
     activeReportMonth: activeReport ? `${activeReport.month} ${activeReport.year}` : undefined,
     reportSummary,
     receiptsCount: Array.isArray(receipts) ? receipts.length : undefined,
-    recentReceipts
+    recentReceipts,
+    needsReviewCount: Array.isArray(transactions) ? needsReview.length : undefined,
+    pendingTransactions,
+    connectedAccounts
   };
 }
 
@@ -433,7 +483,7 @@ You don't need to stress over every single coffee receipt! Under **BIA Form 65**
 - **Court-Ordered Support**: Written agreement or court order for child/spousal support you pay.
 - **Mandatory Work Expenses**: Union dues, steel-toe safety boots, or tools required by your employer.
 
-Everyday groceries, rent, and gas don't require receipts for your surplus formula—just upload your mandatory receipts in the **Receipts** tab or drop one right here!`
+Everyday groceries, rent, and gas don't require receipts for your surplus formula—just upload your mandatory receipts in the **Docs & Receipts** tab or drop one right here!`
     };
   }
 

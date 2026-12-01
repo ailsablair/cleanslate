@@ -461,7 +461,7 @@ export const CameraReceiptModal: React.FC<CameraReceiptModalProps> = ({
                   leftIcon={CheckIcon}
                   onClick={handleSaveToVault}
                 >
-                  Save to Statutory Receipt Vault
+                  Save to Docs &amp; Receipts
                 </CleanSlateButton>
               </div>
             </div>

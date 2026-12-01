@@ -30,6 +30,7 @@ import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
   title: string;
+  mobileTitle?: string;
   profile: UserProfile;
   unreadDispatchesCount: number;
   onOpenEmailLog: () => void;
@@ -47,6 +48,7 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   title,
+  mobileTitle,
   profile,
   unreadDispatchesCount,
   onOpenEmailLog,
@@ -121,7 +123,7 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'monthly-reports' as NavTab, label: 'Monthly Report(s)', icon: ClipboardIcon },
     { id: 'discharge-pathway' as NavTab, label: 'Pathway to Discharge', icon: TrophyIcon },
     { id: 'bank-accounts' as NavTab, label: 'Bank Account(s)', icon: BankIcon },
-    { id: 'receipts' as NavTab, label: 'Receipts', icon: CopyIcon },
+    { id: 'receipts' as NavTab, label: 'Docs & Receipts', icon: CopyIcon },
     { id: 'categorize' as NavTab, label: 'Categorize', icon: ShapesIcon },
     { id: 'user-profile' as NavTab, label: 'User Profile', icon: UserCircleIcon },
     { id: 'support' as NavTab, label: 'Support & LIT Contact', icon: InfoCircleIcon }
@@ -171,8 +173,15 @@ export const Header: React.FC<HeaderProps> = ({
                 {profile.litName?.split(',')[0] || 'LIT'}
               </span>
             </div>
-            <h1 className="text-base sm:text-xl font-extrabold tracking-wide text-white uppercase truncate max-w-[175px] sm:max-w-none">
-              {title}
+            <h1 className="text-base sm:text-xl font-extrabold tracking-wide text-white uppercase truncate max-w-[205px] sm:max-w-none">
+              {mobileTitle ? (
+                <>
+                  <span className="sm:hidden">{mobileTitle}</span>
+                  <span className="hidden sm:inline">{title}</span>
+                </>
+              ) : (
+                title
+              )}
             </h1>
           </div>
         </div>
@@ -197,9 +206,10 @@ export const Header: React.FC<HeaderProps> = ({
               size="sm"
               leftIcon={UploadIcon}
               onClick={onUploadReceipt}
-              title="Upload or scan a statutory receipt"
+              title="Upload or scan a statutory document, prescription, or receipt"
             >
-              <span>Upload Receipt</span>
+              <span className="sm:hidden">Upload</span>
+              <span className="hidden sm:inline">Upload Document</span>
             </CleanSlateButton>
           )}
 

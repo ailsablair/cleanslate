@@ -207,7 +207,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
         reportMonth: 'September 2022'
       });
 
-      showToast(`Uploaded "${file.name}" to your vault. Review details on the right and click Save Details.`);
+      showToast(`Uploaded "${file.name}" to Docs & Receipts. Review details on the right and click Save Details.`);
     };
     reader.readAsDataURL(file);
   };
@@ -307,7 +307,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <ClipboardIcon className="w-5 h-5 text-[#8c93fc] shrink-0" />
                 <h2 className="text-sm sm:text-base font-extrabold tracking-wide uppercase text-[#101010]">
-                  RECEIPTS &amp; PRESCRIPTIONS
+                  DOCUMENTS, PRESCRIPTIONS &amp; RECEIPTS
                 </h2>
               </div>
               <p className="text-xs text-[#4b4856] max-w-xl leading-relaxed">
@@ -341,7 +341,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
             <div className="border border-dashed border-[#242031]/55 rounded-xl py-14 sm:py-16 flex flex-col items-center justify-center gap-2.5 hover:bg-white/15 transition">
               <UploadIcon className="w-5 h-5 text-[#1d1a27]" />
               <span className="text-xs sm:text-sm font-bold text-[#101010]">
-                {isParsingUpload ? 'Parsing Receipt with AI...' : 'Upload Receipt'}
+                {isParsingUpload ? 'Parsing Document with AI...' : 'Upload Document or Receipt'}
               </span>
             </div>
           </div>
@@ -455,7 +455,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
               <div className="border border-dashed border-[#242031]/55 rounded-2xl py-8 px-4 flex flex-col items-center justify-center gap-2 hover:bg-white/15 transition">
                 <UploadIcon className="w-5 h-5 text-[#1d1a27]" />
                 <span className="text-xs sm:text-sm font-bold text-[#101010]">
-                  {isParsingUpload ? 'Analyzing Receipt...' : 'Upload Receipt'}
+                  {isParsingUpload ? 'Analyzing Document...' : 'Upload Document or Receipt'}
                 </span>
               </div>
             </div>
@@ -646,7 +646,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
                       leftIcon={TrashIcon}
                       onClick={() => onDeleteReceipt(selectedReceipt.id)}
                     >
-                      Delete Receipt
+                      Delete Document
                     </CleanSlateButton>
 
                     <CleanSlateButton
@@ -671,7 +671,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
         userId={profile?.uid || 'demo-user-chad-001'}
         onSaveReceipt={(newRec) => {
           onAddReceipt(newRec);
-          showToast(`Added "${newRec.vendorName || newRec.title}" to your receipt vault.`);
+          showToast(`Added "${newRec.vendorName || newRec.title}" to Docs & Receipts.`);
         }}
       />
 
@@ -754,7 +754,7 @@ export const ReceiptsView: React.FC<ReceiptsViewProps> = ({
               new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
           });
           setIsCameraOpen(false);
-          showToast('AI scanned receipt saved to Past Uploads!');
+          showToast('AI scanned document saved to Past Uploads!');
         }}
       />
     </div>

@@ -51,7 +51,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'monthly-reports' as NavTab, label: 'Monthly Report(s)', icon: ClipboardIcon },
     { id: 'discharge-pathway' as NavTab, label: 'Pathway to Discharge', icon: TrophyIcon },
     { id: 'bank-accounts' as NavTab, label: 'Bank Account(s)', icon: BankIcon },
-    { id: 'receipts' as NavTab, label: 'Receipts', icon: CopyIcon },
+    { id: 'receipts' as NavTab, label: 'Docs & Receipts', icon: CopyIcon },
     { id: 'categorize' as NavTab, label: 'Categorize', icon: ShapesIcon }
   ];
 

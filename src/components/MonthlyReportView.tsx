@@ -982,7 +982,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
             </div>
 
             <p className="text-xs text-[#4b4856] leading-relaxed">
-              The Superintendent of Bankruptcy requires verified receipts or medical prescriptions for non-discretionary statutory deductions. Select from your receipt vault below.
+              The Superintendent of Bankruptcy requires verified receipts or medical prescriptions for non-discretionary statutory deductions. Select from your Docs &amp; Receipts vault below.
             </p>
 
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">

@@ -11,13 +11,15 @@ import {
   CloseIcon
 } from './ui/CleanSlateIcons';
 import { CleanSlateButton } from './ui/CleanSlateButton';
-import { UserProfile, MonthlyReport, Receipt } from '../types';
+import { UserProfile, MonthlyReport, Receipt, Transaction, BankAccount } from '../types';
 import { getFallbackLitBotResponse, buildLitBotContextSummary } from '../lib/litbotFallback';
 
 interface LitBotViewProps {
   profile: UserProfile;
   activeReport?: MonthlyReport;
   receipts?: Receipt[];
+  transactions?: Transaction[];
+  accounts?: BankAccount[];
   onNavigateToReports: () => void;
 }
 
@@ -30,18 +32,26 @@ interface ChatAttachment {
   previewUrl?: string;
 }
 
+interface SourceLink {
+  title: string;
+  url: string;
+}
+
 interface ChatMessage {
   id: string;
   role: 'user' | 'model';
   text: string;
   timestamp: string;
   attachments?: ChatAttachment[];
+  sources?: SourceLink[];
 }
 
 export const LitBotView: React.FC<LitBotViewProps> = ({
   profile,
   activeReport,
   receipts,
+  transactions,
+  accounts,
   onNavigateToReports
 }) => {
   const [chatSessionId, setChatSessionId] = useState<string>(() => `litbot-main-${Date.now()}`);
@@ -152,7 +162,13 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
     setAttachments([]);
     setIsSending(true);
 
-    const contextSummary = buildLitBotContextSummary(profile, activeReport, receipts);
+    const contextSummary = buildLitBotContextSummary(
+      profile,
+      activeReport,
+      receipts,
+      transactions,
+      accounts
+    );
 
     const requestBody = JSON.stringify({
       prompt: textToSubmit,
@@ -192,11 +208,18 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
           ? data.text
           : getFallbackLitBotResponse(textToSubmit, contextSummary).text;
 
+      const verifiedSources: SourceLink[] | undefined = Array.isArray(data?.sources)
+        ? data.sources.filter(
+            (s: any) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)
+          )
+        : undefined;
+
       const botMessage: ChatMessage = {
         id: `msg-${Date.now() + 1}`,
         role: 'model',
         text: resolvedText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        sources: verifiedSources && verifiedSources.length > 0 ? verifiedSources : undefined
       };
 
       setMessages((prev) => [...prev, botMessage]);
@@ -251,8 +274,22 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
       }
 
       const formatInline = (raw: string) => {
-        const parts = raw.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
+        const parts = raw.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
         return parts.map((part, pIdx) => {
+          const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+          if (linkMatch) {
+            return (
+              <a
+                key={pIdx}
+                href={linkMatch[2]}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#5b56d6] underline decoration-[#8c93fc] underline-offset-2 hover:text-[#3e38b8]"
+              >
+                {linkMatch[1]}
+              </a>
+            );
+          }
           if (part.startsWith('**') && part.endsWith('**')) {
             return <strong key={pIdx} className="font-bold text-[#101010]">{part.slice(2, -2)}</strong>;
           }
@@ -437,6 +474,30 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
                     )}
                   </div>
 
+                  {/* Verified Web Search Sources */}
+                  {!isUser && msg.sources && msg.sources.length > 0 && (
+                    <div className="pt-2 border-t border-[#d8d9f8]/70 space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e6b7b]">
+                        Verified Web Sources:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {msg.sources.map((src, sIdx) => (
+                          <a
+                            key={sIdx}
+                            href={src.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f4f4fc] hover:bg-[#e5e7ff] border border-[#8c93fc]/40 text-[11px] font-semibold text-[#4740b8] max-w-[240px] truncate transition"
+                            title={src.url}
+                          >
+                            <LinkIcon className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{src.title}</span>
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Statutory Trust Disclaimer for Bot Messages */}
                   {!isUser && (
                     <div className="pt-2 border-t border-[#d8d9f8]/70 flex items-center gap-1.5 text-[10.5px] text-[#6e6b7b]">
@@ -458,7 +519,7 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
               <div className="bg-white text-[#101010] border border-[#2d2a37] shadow-[3px_4px_0px_#a5a7fb] rounded-3xl rounded-tl-xs p-4 flex items-center gap-3">
                 <SparklesIcon className="w-4 h-4 text-[#8c93fc] animate-pulse" />
                 <span className="text-xs font-semibold text-[#4b4856]">
-                  LITbot is checking BIA statutory guidance for your answer...
+                  LITbot is researching your question &amp; checking live sources...
                 </span>
               </div>
             </div>

@@ -153,7 +153,7 @@ export const PEER_BENCHMARKS: Record<string, { peerAverage: number; group: Form6
   'Prescriptions & Health': {
     peerAverage: 75,
     group: 'Transportation & Health',
-    recommendation: 'Essential medications covered; maintain pharmacy receipts in Receipts tab.'
+    recommendation: 'Essential medications covered; maintain pharmacy receipts in Docs & Receipts.'
   },
   'Child Care': {
     peerAverage: 450,

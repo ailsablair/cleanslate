@@ -293,7 +293,7 @@ export function generateLITAuditPacketPDF({
   // ==========================================
   doc.addPage();
   currentY = 12;
-  renderHeader('Verified Proof Documents & Receipt Vault Schedule', 3);
+  renderHeader('Documents, Prescriptions & Receipts Vault Schedule', 3);
 
   renderSectionBar('Document Proof Ledger (PHI & Statutory Expense Attachments)');
 

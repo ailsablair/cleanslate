@@ -88,30 +88,23 @@ export function getPlaidStatus(userId?: string): {
   };
 }
 
-function resolveHttpsRedirectUri(clientRedirectUri?: string): string | undefined {
-  const candidates = [
-    process.env.PLAID_REDIRECT_URI?.trim(),
-    clientRedirectUri?.trim(),
-    process.env.APP_URL?.trim(),
-  ].filter(Boolean) as string[];
-
-  for (const candidate of candidates) {
-    try {
-      const url = new URL(candidate);
-      if (url.protocol === 'https:') {
-        // Strip transient query/hash params while preserving base path (e.g. / or /cleanslate/)
-        return `${url.origin}${url.pathname}`;
-      }
-    } catch {
-      // Ignore invalid URL strings
+function resolveConfiguredRedirectUri(): string | undefined {
+  const candidate = process.env.PLAID_REDIRECT_URI?.trim();
+  if (!candidate) return undefined;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol === 'https:') {
+      return `${url.origin}${url.pathname}`;
     }
+  } catch {
+    // Ignore invalid URL strings
   }
   return undefined;
 }
 
 export async function createPlaidLinkToken(
   userId: string,
-  clientRedirectUri?: string
+  _clientRedirectUri?: string
 ): Promise<{
   configured: boolean;
   link_token?: string;
@@ -131,9 +124,7 @@ export async function createPlaidLinkToken(
     };
   }
 
-  const redirectUri = resolveHttpsRedirectUri(clientRedirectUri);
-
-  const response = await client.linkTokenCreate({
+  const basePayload = {
     user: {
       client_user_id: userId || 'demo-user-chad-001',
     },
@@ -145,15 +136,35 @@ export async function createPlaidLinkToken(
     country_codes:
       env === 'sandbox' ? [CountryCode.Ca, CountryCode.Us] : [CountryCode.Ca],
     language: 'en',
-    ...(redirectUri ? { redirect_uri: redirectUri } : {}),
-  });
-
-  return {
-    configured: true,
-    env,
-    link_token: response.data.link_token,
-    expiration: response.data.expiration,
   };
+
+  const configuredRedirectUri = resolveConfiguredRedirectUri();
+
+  try {
+    const response = await client.linkTokenCreate({
+      ...basePayload,
+      ...(configuredRedirectUri ? { redirect_uri: configuredRedirectUri } : {}),
+    });
+
+    return {
+      configured: true,
+      env,
+      link_token: response.data.link_token,
+      expiration: response.data.expiration,
+    };
+  } catch (err: any) {
+    const errMsg = String(err?.response?.data?.error_message || err?.message || '');
+    if (configuredRedirectUri && /redirect.?uri/i.test(errMsg)) {
+      const retryResponse = await client.linkTokenCreate(basePayload);
+      return {
+        configured: true,
+        env,
+        link_token: retryResponse.data.link_token,
+        expiration: retryResponse.data.expiration,
+      };
+    }
+    throw err;
+  }
 }
 
 function mapPlaidAccountType(account: AccountBase): BankAccount['accountType'] {

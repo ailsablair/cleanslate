@@ -167,7 +167,11 @@ export default function App() {
         const cachedRes = await fetch(
           `/api/bank/plaid/cached?userId=${encodeURIComponent(profile.uid)}`
         ).catch(() => null);
-        if (cachedRes && cachedRes.ok) {
+        if (
+          cachedRes &&
+          cachedRes.ok &&
+          cachedRes.headers.get('content-type')?.includes('application/json')
+        ) {
           const cached = await cachedRes.json();
           if (Array.isArray(cached.accounts) && cached.accounts.length > 0) {
             setBankAccounts(prev => {
@@ -441,7 +445,11 @@ export default function App() {
         const statusRes = await fetch(
           `/api/bank/plaid/status?userId=${encodeURIComponent(profile.uid)}`
         ).catch(() => null);
-        if (statusRes && statusRes.ok) {
+        if (
+          statusRes &&
+          statusRes.ok &&
+          statusRes.headers.get('content-type')?.includes('application/json')
+        ) {
           const statusData = await statusRes.json();
           shouldSyncPlaid = Boolean(statusData.configured && statusData.connectedItemsCount > 0);
         }
@@ -453,7 +461,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId: profile.uid })
         });
-        if (res.ok) {
+        if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
           const data = await res.json();
           if (Array.isArray(data.accounts) && data.accounts.length > 0) {
             const plaidAccounts = data.accounts as BankAccount[];
@@ -574,7 +582,7 @@ export default function App() {
       case 'simulator': return 'VIRTUAL LIT & SURPLUS SIMULATOR';
       case 'spending-trends': return 'SPENDING TRENDS & GOALS';
       case 'bank-accounts': return 'BANK ACCOUNT(S)';
-      case 'receipts': return 'RECEIPTS';
+      case 'receipts': return 'DOCUMENTS, PRESCRIPTIONS & RECEIPTS';
       case 'categorize': return 'CATEGORIZE';
       case 'user-profile': return 'USER PROFILE';
       case 'support': return 'SUPPORT';
@@ -599,6 +607,7 @@ export default function App() {
       <main className="flex-1 flex flex-col min-w-0 bg-[#242031] pb-12 overflow-y-auto">
         <Header
           title={getPageTitle()}
+          mobileTitle={currentTab === 'receipts' ? 'DOCS & RECEIPTS' : undefined}
           profile={profile}
           unreadDispatchesCount={emailDispatches.length}
           onOpenEmailLog={() => setIsEmailModalOpen(true)}
@@ -750,6 +759,8 @@ export default function App() {
               profile={profile}
               activeReport={monthlyReports.find(r => r.id === currentReportId) || monthlyReports[0]}
               receipts={receipts}
+              transactions={transactions}
+              accounts={bankAccounts}
               onNavigateToReports={() => setCurrentTab('monthly-reports')}
             />
           )}

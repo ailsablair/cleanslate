@@ -232,6 +232,11 @@ app.post('/api/bank/parse-statement', async (req, res) => {
 });
 
 async function start() {
+  // Never fall through to SPA HTML on unknown /api/* routes
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -240,8 +245,9 @@ async function start() {
     });
     app.use(vite.middlewares);
   } else {
+    app.use('/cleanslate', express.static('dist'));
     app.use(express.static('dist'));
-    app.get('*', (req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.resolve('dist/index.html'));
     });
   }

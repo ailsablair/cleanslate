@@ -523,7 +523,7 @@ export const ConfirmTransactionQueueModal: React.FC<ConfirmTransactionQueueModal
             clearAriaLabel="Clear linked vault document"
             onChange={(e) => handleSelectExistingReceipt(e.target.value)}
             options={existingReceiptOptions}
-            helpText="Select a prescription, receipt, or invoice already stored in your Receipts Vault to link it to this transaction."
+            helpText="Select a prescription, receipt, or invoice already stored in Docs & Receipts to link it to this transaction."
           />
 
           {/* Attached File / AI Scan Strip */}

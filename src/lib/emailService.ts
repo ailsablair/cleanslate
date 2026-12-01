@@ -140,7 +140,7 @@ SUMMARY OF STATUTORY FORM 65 FIGURES:
    - Insurance: $${insuranceTotal.toFixed(2)}
    - Statutory & Secured Debt Payments: $${paymentsTotal.toFixed(2)}
 
-RECEIPTS & VERIFICATION VAULT:
+DOCS & RECEIPTS VERIFICATION VAULT:
 All mandatory proof receipts, prescription notes, and court orders have been indexed and linked directly to this Form 65 submission.
 
 Status: Formally Transmitted to LIT

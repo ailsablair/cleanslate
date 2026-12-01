@@ -35,7 +35,7 @@ export const SubscriptionPaywallModal: React.FC<SubscriptionPaywallModalProps> =
       description: 'Essential OSB Form 65 monthly income & expense tracking for Canadian bankruptcy filings.',
       features: [
         'OSB Form 65 Monthly Report Editor',
-        'Basic Receipt Vault (up to 10 files)',
+        'Basic Docs & Receipts Vault (up to 10 files)',
         'Manual Bank Entry Ledger',
         'Standard PDF Export'
       ],

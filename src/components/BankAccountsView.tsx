@@ -72,6 +72,24 @@ interface PlaidStatusInfo {
   connectedItemsCount: number;
 }
 
+async function safeParseJsonResponse<T = any>(
+  res: Response
+): Promise<{ data: T | null; isHtml: boolean }> {
+  const rawText = await res.text().catch(() => '');
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { data: null, isHtml: false };
+  }
+  if (trimmed.startsWith('<')) {
+    return { data: null, isHtml: true };
+  }
+  try {
+    return { data: JSON.parse(trimmed) as T, isHtml: false };
+  } catch {
+    return { data: null, isHtml: false };
+  }
+}
+
 export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
   userId,
   bankAccounts,
@@ -100,6 +118,7 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
   const [isCreatingLinkToken, setIsCreatingLinkToken] = useState(false);
   const [isExchangingToken, setIsExchangingToken] = useState(false);
   const [plaidError, setPlaidError] = useState<string | null>(null);
+  const [plaidBackendUnavailable, setPlaidBackendUnavailable] = useState(false);
 
   // Fallback Option: User-Initiated Statement Export state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -126,12 +145,17 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
   const fetchPlaidStatus = async () => {
     try {
       const res = await fetch(`/api/bank/plaid/status?userId=${encodeURIComponent(userId)}`);
+      const { data, isHtml } = await safeParseJsonResponse<PlaidStatusInfo>(res);
+      if (isHtml || !data) {
+        setPlaidBackendUnavailable(true);
+        return;
+      }
       if (res.ok) {
-        const data: PlaidStatusInfo = await res.json();
+        setPlaidBackendUnavailable(false);
         setPlaidStatus(data);
       }
     } catch {
-      // Ignore network hiccup
+      setPlaidBackendUnavailable(true);
     }
   };
 
@@ -165,7 +189,12 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
             institutionName: metadata.institution?.name
           })
         });
-        const data = await res.json();
+        const { data, isHtml } = await safeParseJsonResponse(res);
+        if (isHtml || !data) {
+          throw new Error(
+            'Unable to reach the CleanSlate API server to complete bank linking. Please try again from the hosted CleanSlate app URL.'
+          );
+        }
         if (!res.ok) {
           throw new Error(data.error || 'Could not link bank account via Plaid.');
         }
@@ -222,7 +251,16 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
           redirectUri: currentUrl
         })
       });
-      const data = await res.json();
+      const { data, isHtml } = await safeParseJsonResponse(res);
+      if (isHtml || !data) {
+        setPlaidBackendUnavailable(true);
+        setPlaidError(
+          'Live Plaid linking requires the CleanSlate backend API (this preview returned an HTML page instead of JSON, which happens on static GitHub Pages builds or during a server restart). Refresh the live AI Studio app URL or use Statement Export below.'
+        );
+        return;
+      }
+      setPlaidBackendUnavailable(false);
+
       if (!res.ok || !data.configured || !data.link_token) {
         setPlaidStatus({
           configured: Boolean(data.configured),
@@ -826,6 +864,18 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
                       </div>
                       <p>
                         To test bank linking with $0 cost, run <code className="font-mono font-bold">plaid login</code> and <code className="font-mono font-bold">npm run plaid:sandbox-keys</code> locally, or add <code className="font-mono font-bold">PLAID_CLIENT_ID</code> and <code className="font-mono font-bold">PLAID_SECRET</code> (<code className="font-mono">PLAID_ENV=sandbox</code>) in Settings &gt; Secrets. Meanwhile, you can use the free statement export below.
+                      </p>
+                    </div>
+                  )}
+
+                  {plaidBackendUnavailable && !plaidError && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-[11px] leading-relaxed space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <WarningTriangleIcon className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                        <span>Backend API Unavailable at This URL</span>
+                      </div>
+                      <p>
+                        Plaid bank login requires the CleanSlate backend server. If you are viewing a static-only host (such as GitHub Pages), switch to your AI Studio app URL or use the Statement Export option below.
                       </p>
                     </div>
                   )}
