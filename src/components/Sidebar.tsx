@@ -1,33 +1,60 @@
 import React from 'react';
 import {
-  HomeIcon,
-  ClipboardIcon,
+  AutoGraphIcon,
   BankIcon,
+  ChevronRightIcon,
+  ClipboardIcon,
   CopyIcon,
-  ShapesIcon,
-  InfoCircleIcon,
-  MailIcon,
-  TrophyIcon,
-  SparklesIcon,
+  HelpCircleIcon,
+  HomeIcon,
   LockIcon,
-  ShieldCheckeredIcon
+  MagicWandIcon,
+  MailIcon,
+  ShapesIcon,
+  ShieldCheckeredIcon,
+  SparklesIcon,
+  TrophyIcon,
+  UserCircleIcon,
 } from './ui/CleanSlateIcons';
-import { CleanSlateButton } from './ui/CleanSlateButton';
-import { UserProfile } from '../types';
+import type { CleanSlateIconComponent } from './ui/CleanSlateIcons';
 import { BrandLogo } from './BrandLogo';
+import { UserProfile } from '../types';
 
-export type NavTab = 
-  | 'dashboard' 
-  | 'monthly-reports' 
+export type NavTab =
+  | 'dashboard'
+  | 'monthly-reports'
   | 'discharge-pathway'
   | 'simulator'
   | 'spending-trends'
-  | 'bank-accounts' 
-  | 'receipts' 
-  | 'categorize' 
-  | 'user-profile' 
+  | 'bank-accounts'
+  | 'receipts'
+  | 'categorize'
+  | 'user-profile'
   | 'support'
   | 'litbot';
+
+export interface SidebarNavItem {
+  id: NavTab;
+  label: string;
+  mobileLabel?: string;
+  icon: CleanSlateIconComponent;
+  group: 'estate' | 'records' | 'account';
+  badge?: string;
+}
+
+export const SIDEBAR_NAV_ITEMS: SidebarNavItem[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: HomeIcon, group: 'estate' },
+  { id: 'monthly-reports', label: 'Monthly Report(s)', icon: ClipboardIcon, group: 'estate' },
+  { id: 'discharge-pathway', label: 'Pathway to Discharge', icon: TrophyIcon, group: 'estate' },
+  { id: 'simulator', label: 'Surplus Simulator', icon: SparklesIcon, group: 'estate' },
+  { id: 'spending-trends', label: 'Spending Trends', icon: AutoGraphIcon, group: 'estate' },
+  { id: 'bank-accounts', label: 'Bank Account(s)', icon: BankIcon, group: 'records' },
+  { id: 'receipts', label: 'Docs & Receipts', mobileLabel: 'Docs & Receipts', icon: CopyIcon, group: 'records' },
+  { id: 'categorize', label: 'Categorize', icon: ShapesIcon, group: 'records' },
+  { id: 'litbot', label: 'LITbot Assistant', icon: MagicWandIcon, group: 'records', badge: 'AI' },
+  { id: 'user-profile', label: 'User Profile', icon: UserCircleIcon, group: 'account' },
+  { id: 'support', label: 'Support', icon: HelpCircleIcon, group: 'account' },
+];
 
 interface SidebarProps {
   currentTab: NavTab;
@@ -38,168 +65,129 @@ interface SidebarProps {
   onOpenCompliance?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ 
-  currentTab, 
-  onSelectTab, 
+export const Sidebar: React.FC<SidebarProps> = ({
+  currentTab,
+  onSelectTab,
   profile,
   onOpenEmailLog,
   onLogout,
-  onOpenCompliance
+  onOpenCompliance,
 }) => {
-  const navItems = [
-    { id: 'dashboard' as NavTab, label: 'Dashboard', icon: HomeIcon },
-    { id: 'monthly-reports' as NavTab, label: 'Monthly Report(s)', icon: ClipboardIcon },
-    { id: 'discharge-pathway' as NavTab, label: 'Pathway to Discharge', icon: TrophyIcon },
-    { id: 'bank-accounts' as NavTab, label: 'Bank Account(s)', icon: BankIcon },
-    { id: 'receipts' as NavTab, label: 'Docs & Receipts', icon: CopyIcon },
-    { id: 'categorize' as NavTab, label: 'Categorize', icon: ShapesIcon }
+  const groups: Array<{ key: SidebarNavItem['group']; heading: string }> = [
+    { key: 'estate', heading: 'Estate & Reporting' },
+    { key: 'records', heading: 'Banking & Docs' },
+    { key: 'account', heading: 'Account & Trustee' },
   ];
 
   return (
-    <aside className="hidden lg:flex lg:sticky lg:top-0 lg:self-start w-64 shrink-0 h-screen overflow-hidden bg-[#242031] text-white flex-col justify-between gap-4 p-6 select-none border-r border-[#2d283c]">
-      {/* Pinned Brand Logo (always visible at top of side nav) */}
-      <div className="shrink-0 px-1 pt-1 pb-3">
+    <aside className="hidden lg:flex w-64 xl:w-72 shrink-0 flex-col bg-[#1b1825] text-slate-100 border-r border-white/10 min-h-screen sticky top-0 h-screen select-none">
+      {/* Brand Header */}
+      <div className="px-6 pt-6 pb-5 border-b border-white/10 space-y-3">
         <button
           type="button"
           onClick={() => onSelectTab('dashboard')}
-          className="flex items-center text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#b6b3ff] rounded-lg cursor-pointer transition-opacity hover:opacity-90"
-          aria-label="CleanSlate Dashboard"
-          title="Return to Dashboard"
+          className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none"
         >
-          <BrandLogo
-            variant="brand-white"
-            className="h-8 w-auto max-w-full object-contain"
-          />
+          <BrandLogo variant="brand-white" className="h-6 w-auto object-contain" />
         </button>
+        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <span>OSB Form 65 Portal</span>
+          <span className="px-2 py-0.5 rounded-full bg-[#b6b3ff]/15 text-[#b6b3ff] border border-[#b6b3ff]/30">
+            Active Estate
+          </span>
+        </div>
       </div>
 
-      {/* Scrollable Navigation Sections */}
-      <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-6">
-        {/* Section: MAIN MENU */}
-        <div>
-          <div className="text-[10px] font-bold tracking-wider text-slate-400 uppercase px-3 mb-2.5">
-            MAIN MENU
-          </div>
-          <nav className="space-y-1.5">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-150 whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'bg-[#AEBBFD] text-[#3B3B3B] font-bold border-[1.5px] border-[#010101] shadow-[2px_3px_0px_#010101]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium border-[1.5px] border-transparent'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#3B3B3B]' : 'text-slate-400'}`} />
-                  <span className={`truncate ${isActive ? 'font-bold' : 'font-normal'}`}>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Section: HELP & SUPPORT */}
-        <div>
-          <div 
-            className="text-[10px] font-bold tracking-wider text-slate-400 uppercase px-3 mb-3"
-            style={{ fontFamily: "'Google Sans Flex', sans-serif" }}
-          >
-            HELP & SUPPORT
-          </div>
-          <nav className="space-y-1.5">
-            <button
-              type="button"
-              onClick={() => onSelectTab('support')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-150 cursor-pointer ${
-                currentTab === 'support'
-                  ? 'bg-[#AEBBFD] text-[#3B3B3B] font-bold border-[1.5px] border-[#010101] shadow-[2px_3px_0px_#010101]'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium border-[1.5px] border-transparent'
-              }`}
-            >
-              <InfoCircleIcon className={`w-4 h-4 shrink-0 ${currentTab === 'support' ? 'text-[#3B3B3B]' : 'text-slate-400'}`} />
-              <span>Support</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onSelectTab('litbot')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-150 cursor-pointer ${
-                currentTab === 'litbot'
-                  ? 'bg-[#AEBBFD] text-[#3B3B3B] font-bold border-[1.5px] border-[#010101] shadow-[2px_3px_0px_#010101]'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium border-[1.5px] border-transparent'
-              }`}
-            >
-              <SparklesIcon className={`w-4 h-4 shrink-0 ${currentTab === 'litbot' ? 'text-[#3B3B3B]' : 'text-[#F9F45D]'}`} />
-              <div className="flex items-center justify-between w-full">
-                <span>LITbot</span>
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#F9F45D] text-[#3B3B3B] border border-[#010101]">
-                  AI
-                </span>
+      {/* Navigation Sections */}
+      <nav className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5" aria-label="Main navigation">
+        {groups.map((grp) => {
+          const items = SIDEBAR_NAV_ITEMS.filter((item) => item.group === grp.key);
+          return (
+            <div key={grp.key} className="space-y-1">
+              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-widest text-slate-400/80">
+                {grp.heading}
               </div>
-            </button>
-          </nav>
-        </div>
-      </div>
+              {items.map((item) => {
+                const Icon = item.icon;
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTab(item.id)}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#F9F45D] text-[#1d1a27] border-[1.5px] border-[#010101] shadow-[2px_3px_0px_#010101]'
+                        : 'text-slate-200 hover:bg-white/8 hover:text-white border-[1.5px] border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-[#1d1a27]' : 'text-[#b6b3ff]'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge && !isActive && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-[#AEBBFD]/20 text-[#AEBBFD] text-[9px] font-black tracking-wider uppercase shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
+                    {isActive && <ChevronRightIcon className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </nav>
 
-      {/* Footer: Trustee Direct Link & Log Out */}
-      <div className="shrink-0 pt-4 border-t border-white/10 space-y-3">
-        <button
-          type="button"
-          onClick={onOpenEmailLog}
-          className="w-full text-left bg-[#1d1a28] hover:bg-[#1a1724] border border-white/10 rounded-xl p-3 transition-colors group cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-1 gap-2">
-            <span className="text-[10px] font-semibold tracking-wider text-[#AEBBFD] uppercase flex items-center gap-1.5 truncate">
-              <MailIcon className="w-3.5 h-3.5 text-[#AEBBFD] shrink-0" />
-              <span className="truncate whitespace-nowrap">Your Advocate</span>
-            </span>
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-emerald-400/20 shrink-0" />
+      {/* Bottom Trustee & Compliance Controls */}
+      <div className="p-4 border-t border-white/10 bg-[#15131e] space-y-3">
+        <div className="p-3 rounded-2xl bg-[#242031] border border-white/10 space-y-1">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#b6b3ff]">
+            Assigned LIT
           </div>
-          <div className="text-xs font-normal text-white truncate whitespace-nowrap">
+          <div className="text-xs font-bold text-white truncate">
             {profile.litName || 'Sarah Jenkins, LIT'}
           </div>
-          <div className="text-[11px] text-slate-400 truncate whitespace-nowrap">
+          <div className="text-[11px] text-slate-400 truncate">
             {profile.litFirm || 'BDO Canada Limited'}
           </div>
-          <div 
-            className="mt-2 text-[10px] underline decoration-slate-500 truncate whitespace-nowrap"
-            style={{ color: '#FF6BBC' }}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onOpenEmailLog}
+            className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-200 border border-white/10 transition cursor-pointer"
+            title="View automated LIT email dispatches"
           >
-            View Trustee Email Log &rarr;
-          </div>
-        </button>
+            <MailIcon className="w-3.5 h-3.5 text-[#b6b3ff]" />
+            <span>LIT Log</span>
+          </button>
 
-        {/* Security & Log Out controls */}
-        <div className="flex items-center gap-2 pt-1">
-          {onOpenCompliance && (
-            <CleanSlateButton
-              variant="dark-periwinkle"
-              size="xs"
-              leftIcon={ShieldCheckeredIcon}
+          {onOpenCompliance ? (
+            <button
+              type="button"
               onClick={onOpenCompliance}
-              className="flex-1"
-              title="View Canadian PIPEDA & OSB Compliance Safeguards"
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-200 border border-white/10 transition cursor-pointer"
+              title="PIPEDA & OSB Compliance Safeguards"
             >
-              <span>PIPEDA</span>
-            </CleanSlateButton>
-          )}
-
-          {onLogout && (
-            <CleanSlateButton
-              variant="dark"
-              size="xs"
-              leftIcon={LockIcon}
+              <ShieldCheckeredIcon className="w-3.5 h-3.5 text-[#46e3a5]" />
+              <span>Privacy</span>
+            </button>
+          ) : onLogout ? (
+            <button
+              type="button"
               onClick={onLogout}
-              title="Log out of CleanSlate"
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold text-slate-200 border border-white/10 transition cursor-pointer"
             >
-              <span>Log Out</span>
-            </CleanSlateButton>
-          )}
+              <LockIcon className="w-3.5 h-3.5 text-slate-300" />
+              <span>Sign Out</span>
+            </button>
+          ) : null}
         </div>
       </div>
     </aside>

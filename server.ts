@@ -257,9 +257,20 @@ async function start() {
   });
 }
 
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Promise Rejection in CleanSlate server:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception in CleanSlate server:', err);
+});
+
 // Only start when invoked directly
-if (process.argv[1] && process.argv[1].endsWith('server.ts')) {
-  start();
+if (process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.js'))) {
+  start().catch((err) => {
+    console.error('Failed to start CleanSlate server:', err);
+    process.exit(1);
+  });
 }
 
 export { app, start };

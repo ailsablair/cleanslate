@@ -1,281 +1,134 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronRightIcon,
+  ClipboardIcon,
+  CloseIcon,
+  ExternalLinkIcon,
   MagicWandIcon,
   SendIcon,
-  LinkIcon,
   SparklesIcon,
-  TrashIcon,
-  ClipboardIcon,
-  CameraIcon,
-  ShieldCheckeredIcon,
-  CloseIcon
+  UploadIcon,
 } from './ui/CleanSlateIcons';
 import { CleanSlateButton } from './ui/CleanSlateButton';
-import { UserProfile, MonthlyReport, Receipt, Transaction, BankAccount } from '../types';
-import { getFallbackLitBotResponse, buildLitBotContextSummary } from '../lib/litbotFallback';
+import { FloatingInput } from './FloatingInput';
+import {
+  BankAccount,
+  MonthlyReport,
+  Receipt,
+  Transaction,
+  UserProfile,
+} from '../types';
+import {
+  buildLitBotContextSummary,
+  getFallbackLitBotResponse,
+} from '../lib/litbotFallback';
+import { formatCurrency } from '../lib/formatters';
 
 interface LitBotViewProps {
   profile: UserProfile;
   activeReport?: MonthlyReport;
-  receipts?: Receipt[];
+  receipts: Receipt[];
   transactions?: Transaction[];
   accounts?: BankAccount[];
-  onNavigateToReports: () => void;
+  onNavigateToReports?: () => void;
 }
 
-interface ChatAttachment {
-  id: string;
+interface PendingAttachment {
   fileName: string;
-  fileType: string;
   mimeType: string;
   base64: string;
-  previewUrl?: string;
-}
-
-interface SourceLink {
-  title: string;
-  url: string;
 }
 
 interface ChatMessage {
   id: string;
-  role: 'user' | 'model';
+  sender: 'bot' | 'user';
   text: string;
-  timestamp: string;
-  attachments?: ChatAttachment[];
-  sources?: SourceLink[];
+  time: string;
+  sources?: Array<{ title: string; url: string }>;
+  attachments?: string[];
 }
+
+const DEFAULT_PROMPTS = [
+  'How do I count cash gifts from family for birthdays or holidays?',
+  'What are the current OSB Directive 11R2 surplus income limits for my household?',
+  'Which Form 65 categories do NOT count toward my monthly payment?',
+  'How do I avoid double-counting internal transfers and credit card payments?',
+];
 
 export const LitBotView: React.FC<LitBotViewProps> = ({
   profile,
   activeReport,
   receipts,
-  transactions,
-  accounts,
-  onNavigateToReports
+  transactions = [],
+  accounts = [],
+  onNavigateToReports,
 }) => {
-  const [chatSessionId, setChatSessionId] = useState<string>(() => `litbot-main-${Date.now()}`);
-  const [agentIceBreakers, setAgentIceBreakers] = useState<string[]>([
-    'Which categories are not counted towards my bankruptcy payment calculation?',
-    'What is the difference between Employment Insurance Benefits vs. Social Assistance?',
-    'Do I include a breakdown for each bank account or total each category across all accounts?',
-    'How do I count cash gifts from family and friends for the holidays and my birthday?'
-  ]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/litbot/agent-config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((cfg) => {
-        if (cancelled || !cfg) return;
-        if (Array.isArray(cfg.iceBreakers) && cfg.iceBreakers.length > 0) {
-          const combined = [
-            ...cfg.iceBreakers,
-            'How do I count cash gifts from family and friends for the holidays and my birthday?'
-          ];
-          setAgentIceBreakers(Array.from(new Set(combined)));
-        }
-      })
-      .catch(() => {
-        // Offline / local fallback keeps default starter prompts
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
+  const [sessionId] = useState(() => `litbot-main-${Date.now()}`);
+  const [iceBreakers, setIceBreakers] = useState<string[]>(DEFAULT_PROMPTS);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-1',
-      role: 'model',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: `Hello ${profile.firstName || 'there'}! I'm **LITbot**, your personal CleanSlate bankruptcy assistant.
-
-Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**you don't have to figure this out alone.** Ask me anything in plain English, even if it feels basic!
-
-**How I can help you right now:**
-- Explain confusing Form 65 categories (like *Medical Condition Expenses vs. Prescriptions*, or *EI vs. Social Assistance*).
-- Clarify everyday situations like **cash gifts for holidays/birthdays**, tax refunds, or **internal transfers across multiple bank accounts**.
-- Review uploaded bank statements, paystubs, or receipts to help you categorize accurately.`
-    }
+      sender: 'bot',
+      text: `Hi ${profile.firstName || 'there'}! I'm **LITbot**, your CleanSlate Virtual Licensed Insolvency Trustee Assistant & Service Agent. I can look up current Canadian bankruptcy rules, check live OSB Directive 11R2 limits, inspect your Form 65 figures, or answer practical questions—even searching live web sources when needed.`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    },
   ]);
-  const [inputText, setInputText] = useState<string>('');
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
-  const [isSending, setIsSending] = useState<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [input, setInput] = useState('');
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [isSending, setIsSending] = useState(false);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  const contextSummary = buildLitBotContextSummary(
+    profile,
+    activeReport,
+    receipts,
+    transactions,
+    accounts
+  );
 
   useEffect(() => {
-    scrollToBottom();
+    fetch('/api/litbot/agent-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((cfg) => {
+        if (cfg && Array.isArray(cfg.iceBreakers) && cfg.iceBreakers.length > 0) {
+          setIceBreakers(cfg.iceBreakers.slice(0, 4));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isSending]);
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    Array.from(files).forEach((file) => {
+    const files = Array.from(e.target.files || []).slice(0, 3);
+    files.forEach((file) => {
       const reader = new FileReader();
-      reader.onload = () => {
-        const base64String = typeof reader.result === 'string' ? reader.result : '';
-        const newAttachment: ChatAttachment = {
-          id: `att-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-          fileName: file.name,
-          fileType: file.type.startsWith('image/') ? 'image' : 'document',
-          mimeType: file.type || 'application/pdf',
-          base64: base64String,
-          previewUrl: file.type.startsWith('image/') ? base64String : undefined
-        };
-        setAttachments((prev) => [...prev, newAttachment]);
+      reader.onloadend = () => {
+        setPendingAttachments((prev) => [
+          ...prev.slice(0, 2),
+          {
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            base64: String(reader.result || ''),
+          },
+        ]);
       };
       reader.readAsDataURL(file);
     });
-
-    if (e.target) e.target.value = '';
+    e.target.value = '';
   };
 
-  const removeAttachment = (id: string) => {
-    setAttachments((prev) => prev.filter((a) => a.id !== id));
-  };
+  const renderMarkdownText = (content: string) => {
+    return content.split('\n').map((line, idx) => {
+      const trimmed = line.trim();
+      if (!trimmed) return <div key={idx} className="h-1.5" />;
 
-  const handleSendMessage = async (customPrompt?: string) => {
-    const textToSubmit = customPrompt || inputText;
-    if (!textToSubmit.trim() && attachments.length === 0) return;
-    if (isSending) return;
-
-    const userMessageId = `msg-${Date.now()}`;
-    const userMessage: ChatMessage = {
-      id: userMessageId,
-      role: 'user',
-      text: textToSubmit,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      attachments: [...attachments]
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
-    if (!customPrompt) setInputText('');
-    const currentAttachments = [...attachments];
-    setAttachments([]);
-    setIsSending(true);
-
-    const contextSummary = buildLitBotContextSummary(
-      profile,
-      activeReport,
-      receipts,
-      transactions,
-      accounts
-    );
-
-    const requestBody = JSON.stringify({
-      prompt: textToSubmit,
-      messages: messages.map((m) => ({ role: m.role, text: m.text })),
-      attachments: currentAttachments.map((a) => ({
-        fileName: a.fileName,
-        mimeType: a.mimeType,
-        base64: a.base64
-      })),
-      contextProfile: contextSummary,
-      sessionId: chatSessionId
-    });
-
-    try {
-      let response = await fetch('/api/litbot/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody
-      });
-
-      if (response.status >= 502 && response.status <= 504) {
-        await new Promise((r) => setTimeout(r, 800));
-        response = await fetch('/api/litbot/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: requestBody
-        });
-      }
-
-      if (!response.ok) {
-        throw new Error(`HTTP Error ${response.status}`);
-      }
-
-      const data = await response.json();
-      const resolvedText =
-        data?.text && data.text.trim().length > 0
-          ? data.text
-          : getFallbackLitBotResponse(textToSubmit, contextSummary).text;
-
-      const verifiedSources: SourceLink[] | undefined = Array.isArray(data?.sources)
-        ? data.sources.filter(
-            (s: any) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)
-          )
-        : undefined;
-
-      const botMessage: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
-        role: 'model',
-        text: resolvedText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        sources: verifiedSources && verifiedSources.length > 0 ? verifiedSources : undefined
-      };
-
-      setMessages((prev) => [...prev, botMessage]);
-    } catch (err: any) {
-      console.error('Error sending message to LITbot:', err);
-      const fallback = getFallbackLitBotResponse(textToSubmit, contextSummary);
-      const fallbackBotMessage: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
-        role: 'model',
-        text: fallback.text,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      };
-      setMessages((prev) => [...prev, fallbackBotMessage]);
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleQuickPrompt = (promptText: string) => {
-    handleSendMessage(promptText);
-  };
-
-  const handleClearHistory = () => {
-    setChatSessionId(`litbot-main-${Date.now()}`);
-    setMessages([
-      {
-        id: 'welcome-reset',
-        role: 'model',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: `Chat history cleared. Ask me anything in plain English—or upload a statement or receipt for Form 65 guidance!`
-      }
-    ]);
-  };
-
-  // Helper to render simple markdown formatting (headers, bold, lists, code)
-  const renderFormattedText = (content: string) => {
-    const lines = content.split('\n');
-    return lines.map((line, idx) => {
-      if (line.startsWith('### ')) {
-        return (
-          <h4 key={idx} className="text-sm sm:text-base font-extrabold text-[#101010] mt-3 mb-1 tracking-wide">
-            {line.replace('### ', '')}
-          </h4>
-        );
-      }
-      if (line.startsWith('## ')) {
-        return (
-          <h3 key={idx} className="text-base sm:text-lg font-extrabold text-[#101010] mt-4 mb-2 tracking-wide">
-            {line.replace('## ', '')}
-          </h3>
-        );
-      }
-
-      const formatInline = (raw: string) => {
-        const parts = raw.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g);
-        return parts.map((part, pIdx) => {
+      const renderInline = (txt: string) =>
+        txt.split(/(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*[^*]+\*\*)/g).map((part, pIdx) => {
           const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
           if (linkMatch) {
             return (
@@ -284,330 +137,322 @@ Bankruptcy paperwork and Form 65 terms can feel confusing or overwhelming—**yo
                 href={linkMatch[2]}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-[#5b56d6] underline decoration-[#8c93fc] underline-offset-2 hover:text-[#3e38b8]"
+                className="font-semibold text-[#b6b3ff] underline underline-offset-2 hover:text-[#fbf050]"
               >
                 {linkMatch[1]}
               </a>
             );
           }
           if (part.startsWith('**') && part.endsWith('**')) {
-            return <strong key={pIdx} className="font-bold text-[#101010]">{part.slice(2, -2)}</strong>;
-          }
-          if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-            return <em key={pIdx} className="italic text-[#2d2a37]">{part.slice(1, -1)}</em>;
-          }
-          if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-            return <code key={pIdx} className="px-1.5 py-0.5 rounded bg-[#f1f0f7] text-[#101010] font-mono text-[11px]">{part.slice(1, -1)}</code>;
+            return (
+              <strong key={pIdx} className="font-bold text-white">
+                {part.slice(2, -2)}
+              </strong>
+            );
           }
           return part;
         });
-      };
 
-      const trimmed = line.trim();
-      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
         return (
-          <li key={idx} className="ml-4 list-disc text-[#4b4856] text-xs sm:text-sm leading-relaxed my-0.5">
-            {formatInline(trimmed.slice(2))}
-          </li>
-        );
-      }
-
-      if (/^\d+\.\s/.test(trimmed)) {
-        return (
-          <div key={idx} className="ml-2 font-medium text-[#101010] text-xs sm:text-sm leading-relaxed my-1">
-            {formatInline(trimmed)}
+          <div key={idx} className="font-extrabold text-[#F9F45D] text-sm mt-2 mb-1">
+            {trimmed.replace(/^#{2,3}\s+/, '')}
           </div>
         );
       }
-
-      if (trimmed === '') {
-        return <div key={idx} className="h-2" />;
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        return (
+          <div key={idx} className="pl-3 flex items-start gap-2">
+            <span className="text-[#b6b3ff] shrink-0">•</span>
+            <span>{renderInline(trimmed.slice(2))}</span>
+          </div>
+        );
       }
-
-      return (
-        <p key={idx} className="text-xs sm:text-sm text-[#4b4856] leading-relaxed my-1">
-          {formatInline(line)}
-        </p>
-      );
+      return <p key={idx}>{renderInline(line)}</p>;
     });
   };
 
+  const handleSend = async (promptOverride?: string) => {
+    const queryText = (promptOverride ?? input).trim();
+    if ((!queryText && pendingAttachments.length === 0) || isSending) return;
+
+    const attachmentsToSend = [...pendingAttachments];
+    const userMsg: ChatMessage = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text: queryText || 'Please review the attached file(s).',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      attachments: attachmentsToSend.map((a) => a.fileName),
+    };
+
+    const historyForApi = messages.map((m) => ({
+      role: (m.sender === 'user' ? 'user' : 'model') as 'user' | 'model',
+      text: m.text,
+    }));
+
+    setMessages((prev) => [...prev, userMsg]);
+    if (!promptOverride) setInput('');
+    setPendingAttachments([]);
+    setIsSending(true);
+
+    try {
+      const response = await fetch('/api/litbot/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: userMsg.text,
+          messages: historyForApi,
+          attachments: attachmentsToSend,
+          contextProfile: contextSummary,
+          sessionId,
+        }),
+      });
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+
+      const verifiedSources = Array.isArray(data?.sources)
+        ? data.sources.filter(
+            (s: any) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url)
+          )
+        : undefined;
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          text:
+            data.text ||
+            getFallbackLitBotResponse(userMsg.text, contextSummary).text,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          sources: verifiedSources && verifiedSources.length > 0 ? verifiedSources : undefined,
+        },
+      ]);
+    } catch {
+      const fallback = getFallbackLitBotResponse(userMsg.text, contextSummary);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `bot-${Date.now()}`,
+          sender: 'bot',
+          text: fallback.text,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   return (
-    <div className="px-4 sm:px-8 py-4 max-w-[1440px] mx-auto min-h-[calc(100vh-2rem)] flex flex-col space-y-6">
-      {/* 1. Header Banner */}
-      <div className="bg-[#fbf9f5] text-[#101010] rounded-3xl p-6 sm:p-7 border-[1.5px] border-[#101010] shadow-[5px_6px_0px_#000000]">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-[#b6b3ff] border border-[#101010] text-[#101010] flex items-center justify-center font-bold shrink-0">
-              <MagicWandIcon className="w-6 h-6" />
+    <div className="px-4 sm:px-8 py-4 space-y-6 max-w-[1440px] mx-auto animate-in fade-in duration-200">
+      {/* Top Estate Service Context Banner */}
+      <div className="bg-[#fbf9f5] text-[#101010] rounded-3xl p-6 sm:p-7 border-[1.5px] border-[#101010] shadow-[5px_6px_0px_#000000] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-[#AEBBFD] border border-[#010101] flex items-center justify-center shrink-0">
+              <MagicWandIcon className="w-5 h-5 text-[#1d1a27]" />
             </div>
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-extrabold tracking-wide uppercase text-[#101010]">
-                  LITBOT
-                </h2>
-                <span className="status-tag-compact bg-[#46e3a5] text-[#102a1f] border border-[#101010]/20 font-bold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#102a1f] animate-pulse" />
-                  Live Trustee Assistant
-                </span>
-              </div>
-              <p className="text-xs text-[#4b4856] mt-1 leading-relaxed">
-                Ask plain-English questions about Canadian bankruptcy, Form 65 categories, and everyday finances—or upload documents for guidance.
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-[#101010]">
+                LITBOT · VIRTUAL TRUSTEE &amp; SERVICE AGENT
+              </h2>
+              <p className="text-xs text-[#4b4856]">
+                Grounded in your live Form 65 estate context and web research for Canadian insolvency guidance.
               </p>
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-3 shrink-0 self-start lg:self-center flex-wrap">
-            <CleanSlateButton
-              variant="white"
-              size="md"
-              leftIcon={TrashIcon}
-              onClick={handleClearHistory}
-              title="Clear current chat log"
-            >
-              Reset Chat
-            </CleanSlateButton>
-
-            <CleanSlateButton
-              variant="yellow"
-              size="md"
-              leftIcon={ClipboardIcon}
-              onClick={onNavigateToReports}
-            >
-              Form 65 Wizard
-            </CleanSlateButton>
+          <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[#101010]">
+              Household: {contextSummary.householdSize || 2}
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[#101010] tabular-nums">
+              OSB Allowance: {formatCurrency(contextSummary.activeThreshold || 2980)}/mo
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[#101010] tabular-nums">
+              Docs &amp; Receipts: {receipts.length}
+            </span>
+            <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[#101010] tabular-nums">
+              Needs Review: {contextSummary.needsReviewCount || 0}
+            </span>
           </div>
         </div>
+
+        {onNavigateToReports && (
+          <CleanSlateButton
+            variant="dark-yellow"
+            size="md"
+            rightIcon={ChevronRightIcon}
+            onClick={onNavigateToReports}
+            className="shrink-0 self-start lg:self-center"
+          >
+            Open Monthly Report
+          </CleanSlateButton>
+        )}
       </div>
 
-      {/* 2. CHAT WORKSPACE */}
-      <div className="flex-1 bg-[#fbf9f5] text-[#101010] rounded-3xl border-[1.5px] border-[#101010] shadow-[5px_6px_0px_#000000] p-5 sm:p-6 flex flex-col justify-between min-h-[560px]">
-        {/* Quick Statutory Prompt Chips */}
-        <div className="pb-4 border-b border-[#8c93fc]/25 flex items-center gap-2 overflow-x-auto select-none">
-          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6e6b7b] shrink-0 flex items-center gap-1">
-            <SparklesIcon className="w-3.5 h-3.5 text-[#8c93fc]" />
-            Try Asking:
+      {/* Main Chat Container */}
+      <div className="bg-[#1b1825] text-white rounded-3xl border-[1.5px] border-[#010101] shadow-[5px_6px_0px_#000000] overflow-hidden flex flex-col min-h-[540px] max-h-[72vh]">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.csv,.txt"
+          onChange={handleFileSelect}
+          className="hidden"
+        />
+
+        {/* Quick Questions Bar */}
+        <div className="px-5 py-3.5 bg-[#242031] border-b border-white/10 flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-black uppercase tracking-wider text-[#b6b3ff] mr-1">
+            Ask LITbot:
           </span>
-          {agentIceBreakers.map((promptText, i) => (
-            <CleanSlateButton
-              key={i}
-              variant="periwinkle"
-              size="xs"
-              onClick={() => handleQuickPrompt(promptText)}
+          {iceBreakers.map((q, idx) => (
+            <button
+              key={idx}
+              type="button"
               disabled={isSending}
-              className="shrink-0"
+              onClick={() => handleSend(q)}
+              className="px-3 py-1 rounded-full bg-white/8 hover:bg-white/15 border border-white/10 text-[11px] font-semibold text-slate-200 transition cursor-pointer text-left"
             >
-              {promptText}
-            </CleanSlateButton>
+              {q}
+            </button>
           ))}
         </div>
 
-        {/* Chat Messages Stream */}
-        <div className="flex-1 overflow-y-auto py-6 space-y-6 pr-2 max-h-[580px]">
-          {messages.map((msg) => {
-            const isUser = msg.role === 'user';
-
-            return (
+        {/* Messages Thread */}
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`flex flex-col ${
+                msg.sender === 'user' ? 'items-end' : 'items-start'
+              }`}
+            >
               <div
-                key={msg.id}
-                className={`flex gap-3 max-w-3xl ${isUser ? 'ml-auto flex-row-reverse' : 'mr-auto'}`}
+                className={`max-w-3xl rounded-2xl px-4 py-3 text-xs sm:text-[13px] leading-relaxed space-y-1.5 ${
+                  msg.sender === 'user'
+                    ? 'bg-[#F9F45D] text-[#101010] border border-[#010101] font-semibold shadow-[2px_3px_0px_#010101]'
+                    : 'bg-[#2c273c] text-slate-100 border border-white/10'
+                }`}
               >
-                {/* Avatar Icon */}
-                <div
-                  className={`w-9 h-9 rounded-2xl border border-[#101010] flex items-center justify-center font-bold shrink-0 shadow-[2px_2px_0px_#000000] ${
-                    isUser ? 'bg-[#b6b3ff] text-[#101010]' : 'bg-[#F9F45D] text-[#101010]'
-                  }`}
-                >
-                  {isUser ? (
-                    <span className="text-xs font-extrabold">{profile.firstName ? profile.firstName[0] : 'U'}</span>
-                  ) : (
-                    <MagicWandIcon className="w-5 h-5" />
-                  )}
-                </div>
-
-                {/* Message Bubble Container */}
-                <div
-                  className={`rounded-3xl p-5 space-y-3 ${
-                    isUser
-                      ? 'bg-[#2d2a37] text-white border-[1.5px] border-[#101010] shadow-[3px_4px_0px_#000000] rounded-tr-xs'
-                      : 'bg-white text-[#101010] border border-[#2d2a37] shadow-[3px_4px_0px_#a5a7fb] rounded-tl-xs'
-                  }`}
-                >
-                  {/* Sender Header */}
-                  <div
-                    className={`flex items-center justify-between gap-4 text-[10px] font-bold tracking-wider uppercase pb-1.5 border-b ${
-                      isUser ? 'border-white/15 text-slate-300' : 'border-[#d8d9f8]/70 text-[#6e6b7b]'
-                    }`}
-                  >
-                    <span>{isUser ? `${profile.firstName || 'You'} (Debtor)` : 'LITbot Statutory Engine'}</span>
-                    <span className="tabular-nums">{msg.timestamp}</span>
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pb-1">
+                    {msg.attachments.map((name, i) => (
+                      <span
+                        key={i}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/15 text-[10px] font-bold"
+                      >
+                        <ClipboardIcon className="w-3 h-3" />
+                        {name}
+                      </span>
+                    ))}
                   </div>
+                )}
 
-                  {/* Attachment Previews in User Bubble */}
-                  {msg.attachments && msg.attachments.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {msg.attachments.map((att) => (
-                        <div
-                          key={att.id}
-                          className="flex items-center gap-2 p-2 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold text-white"
-                        >
-                          {att.fileType === 'image' ? (
-                            <CameraIcon className="w-4 h-4 shrink-0 text-[#F9F45D]" />
-                          ) : (
-                            <ClipboardIcon className="w-4 h-4 shrink-0 text-[#b6b3ff]" />
-                          )}
-                          <span className="truncate max-w-[150px]">{att.fileName}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                {msg.sender === 'user' ? (
+                  <p className="whitespace-pre-wrap">{msg.text}</p>
+                ) : (
+                  <div className="space-y-1">{renderMarkdownText(msg.text)}</div>
+                )}
 
-                  {/* Text Content */}
-                  <div className="space-y-1">
-                    {isUser ? (
-                      <p className="text-xs sm:text-sm font-medium leading-relaxed whitespace-pre-wrap text-white">
-                        {msg.text}
-                      </p>
-                    ) : (
-                      renderFormattedText(msg.text)
-                    )}
+                {msg.sources && msg.sources.length > 0 && (
+                  <div className="pt-2 mt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+                    {msg.sources.map((src, sIdx) => (
+                      <a
+                        key={sIdx}
+                        href={src.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1b1825] hover:bg-[#34314C] border border-[#b6b3ff]/35 text-[11px] font-semibold text-[#b6b3ff] hover:text-[#F9F45D] transition"
+                      >
+                        <span className="truncate max-w-[200px]">{src.title || src.url}</span>
+                        <ExternalLinkIcon className="w-3 h-3 shrink-0" />
+                      </a>
+                    ))}
                   </div>
-
-                  {/* Verified Web Search Sources */}
-                  {!isUser && msg.sources && msg.sources.length > 0 && (
-                    <div className="pt-2 border-t border-[#d8d9f8]/70 space-y-1.5">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#6e6b7b]">
-                        Verified Web Sources:
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {msg.sources.map((src, sIdx) => (
-                          <a
-                            key={sIdx}
-                            href={src.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#f4f4fc] hover:bg-[#e5e7ff] border border-[#8c93fc]/40 text-[11px] font-semibold text-[#4740b8] max-w-[240px] truncate transition"
-                            title={src.url}
-                          >
-                            <LinkIcon className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{src.title}</span>
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Statutory Trust Disclaimer for Bot Messages */}
-                  {!isUser && (
-                    <div className="pt-2 border-t border-[#d8d9f8]/70 flex items-center gap-1.5 text-[10.5px] text-[#6e6b7b]">
-                      <ShieldCheckeredIcon className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span>Transmitted under Canadian BIA &amp; OSB Trustee Audit Standards</span>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-            );
-          })}
+              <span className="text-[10px] text-slate-400 mt-1 px-1">{msg.time}</span>
+            </div>
+          ))}
 
-          {/* Typing Indicator */}
           {isSending && (
-            <div className="flex gap-3 max-w-xl mr-auto animate-in fade-in">
-              <div className="w-9 h-9 rounded-2xl bg-[#F9F45D] border border-[#101010] text-[#101010] flex items-center justify-center font-bold shrink-0">
-                <MagicWandIcon className="w-5 h-5 animate-spin" />
-              </div>
-              <div className="bg-white text-[#101010] border border-[#2d2a37] shadow-[3px_4px_0px_#a5a7fb] rounded-3xl rounded-tl-xs p-4 flex items-center gap-3">
-                <SparklesIcon className="w-4 h-4 text-[#8c93fc] animate-pulse" />
-                <span className="text-xs font-semibold text-[#4b4856]">
-                  LITbot is researching your question &amp; checking live sources...
-                </span>
+            <div className="flex items-start">
+              <div className="bg-[#2c273c] border border-white/10 rounded-2xl px-4 py-3 text-xs text-[#b6b3ff] flex items-center gap-2">
+                <SparklesIcon className="w-4 h-4 animate-spin" />
+                <span>Researching your question &amp; verifying Canadian sources...</span>
               </div>
             </div>
           )}
 
-          <div ref={messagesEndRef} />
+          <div ref={scrollEndRef} />
         </div>
 
-        {/* Upload File Attachment Bar */}
-        {attachments.length > 0 && (
-          <div className="pt-3 px-2 flex items-center gap-2 overflow-x-auto">
-            <span className="text-xs font-bold text-[#101010] shrink-0">Attached:</span>
-            {attachments.map((att) => (
-              <div
-                key={att.id}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white text-[#101010] text-xs border border-[#101010] shrink-0"
-              >
-                {att.fileType === 'image' ? (
-                  <CameraIcon className="w-3.5 h-3.5 text-[#8c93fc]" />
-                ) : (
-                  <ClipboardIcon className="w-3.5 h-3.5 text-[#8c93fc]" />
-                )}
-                <span className="truncate max-w-[140px] font-mono text-[11px]">{att.fileName}</span>
-                <CleanSlateButton
-                  variant="status-error"
-                  size="icon"
-                  onClick={() => removeAttachment(att.id)}
-                  aria-label="Remove attachment"
-                  className="p-1 rounded-lg"
+        {/* Input Composer */}
+        <div className="p-4 sm:p-5 bg-[#242031] border-t border-white/10 space-y-2.5">
+          {pendingAttachments.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {pendingAttachments.map((att, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 text-xs text-white border border-white/15"
                 >
-                  <CloseIcon className="w-3 h-3" />
-                </CleanSlateButton>
-              </div>
-            ))}
-          </div>
-        )}
+                  <ClipboardIcon className="w-3.5 h-3.5 text-[#b6b3ff]" />
+                  <span className="truncate max-w-[180px]">{att.fileName}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingAttachments((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="text-slate-300 hover:text-white cursor-pointer"
+                    aria-label={`Remove ${att.fileName}`}
+                  >
+                    <CloseIcon className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
 
-        {/* Input & Send Form Bar */}
-        <div className="pt-4 border-t border-[#8c93fc]/25">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSendMessage();
-            }}
-            className="flex items-center gap-3"
-          >
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileSelect}
-              multiple
-              accept="image/*,application/pdf,.doc,.docx,.txt"
-              className="hidden"
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <FloatingInput
+              label="Ask LITbot anything about bankruptcy, surplus limits, receipts, or Canadian services..."
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              wrapperClassName="flex-1"
             />
 
-            <CleanSlateButton
-              variant="white"
-              size="icon"
-              onClick={() => fileInputRef.current?.click()}
-              title="Attach document, receipt, paystub, or image for LITbot analysis"
-              aria-label="Attach document"
-              className="p-3 shrink-0"
-            >
-              <LinkIcon className="w-5 h-5" />
-            </CleanSlateButton>
+            <div className="flex items-center gap-2 shrink-0">
+              <CleanSlateButton
+                variant="white"
+                size="lg"
+                leftIcon={UploadIcon}
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach statement, receipt, or document"
+              >
+                Attach
+              </CleanSlateButton>
 
-            <div className="flex-1 min-w-0">
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Ask LITbot anything in plain English (cash gifts, Form 65 lines, transfers, or attach a document)..."
-                disabled={isSending}
-                className="w-full bg-white border-[1.5px] border-[#101010] rounded-xl px-4 py-3 text-sm text-[#101010] placeholder:text-[#767676] placeholder:italic focus:placeholder:not-italic focus:outline-none focus:ring-2 focus:ring-[#a5a7fb] transition"
-              />
+              <CleanSlateButton
+                variant="yellow"
+                size="lg"
+                rightIcon={SendIcon}
+                onClick={() => handleSend()}
+                disabled={isSending || (!input.trim() && pendingAttachments.length === 0)}
+              >
+                Send
+              </CleanSlateButton>
             </div>
-
-            <CleanSlateButton
-              type="submit"
-              variant="yellow"
-              size="lg"
-              leftIcon={SendIcon}
-              disabled={isSending || (!inputText.trim() && attachments.length === 0)}
-              className="shrink-0"
-            >
-              <span className="hidden sm:inline">Ask LITbot</span>
-            </CleanSlateButton>
-          </form>
+          </div>
         </div>
       </div>
     </div>

@@ -1,32 +1,23 @@
 import React, { useState } from 'react';
 import {
-  SyncIcon,
-  MailIcon,
-  BarChartBoxIcon,
-  CloseIcon,
-  HomeIcon,
-  ClipboardIcon,
-  BankIcon,
-  CopyIcon,
-  ShapesIcon,
-  UserCircleIcon,
-  InfoCircleIcon,
-  TrophyIcon,
-  ChevronRightIcon,
-  DownloadIcon,
   ChevronDownIcon,
-  SendIcon,
+  CloseIcon,
+  DownloadIcon,
+  HelpCircleIcon,
   LockIcon,
-  ShieldCheckeredIcon,
+  MailIcon,
+  MenuIcon,
   PlusIcon,
+  ShieldCheckeredIcon,
+  SyncIcon,
   UploadIcon,
-  ArrowRightIcon
+  UserCircleIcon,
 } from './ui/CleanSlateIcons';
 import { CleanSlateButton } from './ui/CleanSlateButton';
-import { UserProfile } from '../types';
-import { NavTab } from './Sidebar';
-import { DropdownMenu, DropdownMenuItem } from './DropdownMenu';
 import { BrandLogo } from './BrandLogo';
+import { DropdownMenu, DropdownMenuItem } from './DropdownMenu';
+import { NavTab, SIDEBAR_NAV_ITEMS } from './Sidebar';
+import { UserProfile } from '../types';
 
 interface HeaderProps {
   title: string;
@@ -61,142 +52,112 @@ export const Header: React.FC<HeaderProps> = ({
   onLogout,
   onOpenCompliance,
   onNewTransaction,
-  onUploadReceipt
+  onUploadReceipt,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const dropdownMenuItems: DropdownMenuItem[] = [
+  const initials = `${profile.firstName?.[0] || 'C'}${profile.lastName?.[0] || 'U'}`.toUpperCase();
+
+  const profileMenuItems: DropdownMenuItem[] = [
     {
-      id: 'message-trustee',
-      label: 'Message Trustee',
-      icon: SendIcon,
-      onClick: () => {
-        onOpenEmailLog();
-      }
-    },
-    {
-      id: 'download-reports',
-      label: 'Download All Reports',
-      icon: DownloadIcon,
-      onClick: () => {
-        if (onDownloadReport) onDownloadReport();
-        else onSelectTab('monthly-reports');
-      }
-    },
-    {
-      id: 'export-audit',
-      label: 'Export Audit Packet',
-      icon: ClipboardIcon,
-      onClick: () => {
-        if (onExportAuditPacket) onExportAuditPacket();
-        else onSelectTab('receipts');
-      }
-    },
-    {
-      id: 'compliance-safeguards',
-      label: 'Security & PIPEDA Privacy',
-      icon: ShieldCheckeredIcon,
-      onClick: () => {
-        if (onOpenCompliance) onOpenCompliance();
-      }
-    },
-    {
-      id: 'user-profile',
-      label: 'User Profile',
+      id: 'profile',
+      label: 'Profile & LIT Settings',
       icon: UserCircleIcon,
-      hasDividerAbove: true,
-      onClick: () => onSelectTab('user-profile')
+      onClick: () => onSelectTab('user-profile'),
     },
     {
-      id: 'log-out',
-      label: 'Log Out of App',
-      icon: LockIcon,
-      hasDividerAbove: true,
-      onClick: () => {
-        if (onLogout) onLogout();
-      }
-    }
+      id: 'email-log',
+      label: `LIT Dispatches (${unreadDispatchesCount})`,
+      icon: MailIcon,
+      onClick: onOpenEmailLog,
+    },
+    ...(onOpenCompliance
+      ? [
+          {
+            id: 'compliance',
+            label: 'PIPEDA & OSB Safeguards',
+            icon: ShieldCheckeredIcon,
+            onClick: onOpenCompliance,
+          },
+        ]
+      : []),
+    {
+      id: 'support',
+      label: 'Support & Trustee Help',
+      icon: HelpCircleIcon,
+      onClick: () => onSelectTab('support'),
+    },
+    ...(onLogout
+      ? [
+          {
+            id: 'logout',
+            label: 'Sign Out',
+            icon: LockIcon,
+            onClick: onLogout,
+            hasDividerAbove: true,
+            danger: true,
+          },
+        ]
+      : []),
   ];
-
-  const navItems = [
-    { id: 'dashboard' as NavTab, label: 'Dashboard', icon: HomeIcon },
-    { id: 'monthly-reports' as NavTab, label: 'Monthly Report(s)', icon: ClipboardIcon },
-    { id: 'discharge-pathway' as NavTab, label: 'Pathway to Discharge', icon: TrophyIcon },
-    { id: 'bank-accounts' as NavTab, label: 'Bank Account(s)', icon: BankIcon },
-    { id: 'receipts' as NavTab, label: 'Docs & Receipts', icon: CopyIcon },
-    { id: 'categorize' as NavTab, label: 'Categorize', icon: ShapesIcon },
-    { id: 'user-profile' as NavTab, label: 'User Profile', icon: UserCircleIcon },
-    { id: 'support' as NavTab, label: 'Support & LIT Contact', icon: InfoCircleIcon }
-  ];
-
-  const handleSelectMobileTab = (tab: NavTab) => {
-    onSelectTab(tab);
-    setIsMobileMenuOpen(false);
-  };
 
   return (
-    <header className="sticky top-0 z-30 bg-[#242031]/95 backdrop-blur-sm lg:static lg:bg-transparent lg:backdrop-blur-none px-4 sm:px-8 pt-3.5 sm:pt-6 lg:pt-8 pb-3 sm:pb-4">
-      <div className="flex items-center justify-between gap-3">
-        
-        {/* Left: Hamburger Button (Visible on mobile/tablet < lg) + CleanSlate Logo (< lg) + Page Title */}
+    <header className="sticky top-0 z-30 bg-[#242031]/95 backdrop-blur-md border-b border-white/10">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 flex items-center justify-between gap-3">
+        {/* Left: Mobile Menu Button + Page Heading */}
         <div className="flex items-center gap-3 min-w-0">
-          <CleanSlateButton
-            variant={isMobileMenuOpen ? 'dark-yellow' : 'dark'}
-            size="icon"
+          <button
+            type="button"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="lg:hidden shrink-0"
-            aria-label="Toggle navigation menu"
-            title="Navigation Menu"
+            aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="lg:hidden p-2 rounded-xl bg-[#34314C] text-white border border-white/15 hover:bg-[#3f3b5c] transition cursor-pointer shrink-0"
           >
-            {isMobileMenuOpen ? (
-              <CloseIcon className="w-5 h-5" />
-            ) : (
-              <BarChartBoxIcon className="w-5 h-5" />
-            )}
-          </CleanSlateButton>
+            {isMobileMenuOpen ? <CloseIcon className="w-5 h-5" /> : <MenuIcon className="w-5 h-5" />}
+          </button>
 
           <div className="min-w-0">
-            <div className="lg:hidden flex items-center gap-2 mb-1">
-              <button
-                type="button"
-                onClick={() => onSelectTab('dashboard')}
-                className="flex items-center focus:outline-none cursor-pointer"
-                aria-label="CleanSlate Dashboard"
-              >
-                <BrandLogo
-                  variant="brand-white"
-                  className="h-5 sm:h-6 w-auto object-contain"
-                />
-              </button>
-              <span className="text-slate-500 text-xs" aria-hidden="true">·</span>
-              <span className="text-[10px] text-slate-400 font-light truncate max-w-[110px]">
-                {profile.litName?.split(',')[0] || 'LIT'}
-              </span>
-            </div>
-            <h1 className="text-base sm:text-xl font-extrabold tracking-wide text-white uppercase truncate max-w-[205px] sm:max-w-none">
-              {mobileTitle ? (
-                <>
-                  <span className="sm:hidden">{mobileTitle}</span>
-                  <span className="hidden sm:inline">{title}</span>
-                </>
-              ) : (
-                title
-              )}
-            </h1>
+            {mobileTitle ? (
+              <>
+                <h1 className="sm:hidden text-sm font-black uppercase tracking-wider text-white truncate">
+                  {mobileTitle}
+                </h1>
+                <h1 className="hidden sm:block text-lg lg:text-xl font-black uppercase tracking-wider text-white truncate">
+                  {title}
+                </h1>
+              </>
+            ) : (
+              <h1 className="text-sm sm:text-lg lg:text-xl font-black uppercase tracking-wider text-white truncate">
+                {title}
+              </h1>
+            )}
           </div>
         </div>
 
-        {/* Right: Action Controls & Notifications */}
+        {/* Right: Contextual Actions + Dispatches + Profile Dropdown */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {onSyncBankAccounts && (
+            <CleanSlateButton
+              variant="periwinkle"
+              size="sm"
+              leftIcon={SyncIcon}
+              iconClassName={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+              onClick={onSyncBankAccounts}
+              disabled={isSyncing}
+            >
+              <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync Accounts'}</span>
+              <span className="sm:hidden">{isSyncing ? 'Sync...' : 'Sync'}</span>
+            </CleanSlateButton>
+          )}
+
           {onNewTransaction && (
             <CleanSlateButton
               variant="yellow"
               size="sm"
               leftIcon={PlusIcon}
               onClick={onNewTransaction}
-              title="Add a manual ledger transaction"
             >
-              <span>New Transaction</span>
+              <span className="hidden sm:inline">Add Transaction</span>
+              <span className="sm:hidden">New Tx</span>
             </CleanSlateButton>
           )}
 
@@ -206,140 +167,115 @@ export const Header: React.FC<HeaderProps> = ({
               size="sm"
               leftIcon={UploadIcon}
               onClick={onUploadReceipt}
-              title="Upload or scan a statutory document, prescription, or receipt"
             >
-              <span className="sm:hidden">Upload</span>
               <span className="hidden sm:inline">Upload Document</span>
+              <span className="sm:hidden">Upload</span>
             </CleanSlateButton>
           )}
 
-          {onSyncBankAccounts && (
+          {onDownloadReport && (
             <CleanSlateButton
               variant="dark-periwinkle"
               size="sm"
-              onClick={onSyncBankAccounts}
-              disabled={isSyncing}
-              title="Sync connected bank accounts now via API"
+              leftIcon={DownloadIcon}
+              onClick={onDownloadReport}
+              className="hidden md:inline-flex"
             >
-              <SyncIcon className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync bank'}</span>
+              Form 65 PDF
             </CleanSlateButton>
           )}
 
-          {/* LIT Dispatch Indicator */}
-          <CleanSlateButton
-            variant="dark"
-            size="sm"
+          {onExportAuditPacket && (
+            <CleanSlateButton
+              variant="dark-yellow"
+              size="sm"
+              leftIcon={DownloadIcon}
+              onClick={onExportAuditPacket}
+              className="hidden md:inline-flex"
+            >
+              Audit Packet
+            </CleanSlateButton>
+          )}
+
+          <button
+            type="button"
             onClick={onOpenEmailLog}
-            title="View emails dispatched to your Licensed Insolvency Trustee"
+            title="Automated LIT Email Dispatches"
+            className="relative p-2 rounded-xl bg-[#34314C] hover:bg-[#3f3b5c] border border-white/15 text-[#b6b3ff] transition cursor-pointer"
           >
-            <MailIcon className="w-4 h-4 text-[#AEBBFD]" />
-            <span className="hidden sm:inline text-slate-300 font-normal">LIT:</span>
-            <span className="text-white truncate max-w-[100px] sm:max-w-[140px]">
-              {profile.litName?.split(',')[0] || 'Trustee'}
-            </span>
+            <MailIcon className="w-4 h-4" />
             {unreadDispatchesCount > 0 && (
-              <span className="bg-[#F9F45D] text-[#3B3B3B] text-[10px] font-black px-1.5 py-0.5 rounded-md border border-[#010101]">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#F9F45D] text-[#101010] border border-[#010101] text-[10px] font-black flex items-center justify-center tabular-nums">
                 {unreadDispatchesCount}
               </span>
             )}
-          </CleanSlateButton>
+          </button>
 
-          {/* Quick Actions Dropdown Menu */}
           <DropdownMenu
-            trigger={
-              <CleanSlateButton
-                variant="periwinkle"
-                size="sm"
-                rightIcon={ChevronDownIcon}
-                title="Quick Actions Menu"
-              >
-                <span>Actions</span>
-              </CleanSlateButton>
-            }
-            items={dropdownMenuItems}
             align="right"
+            items={profileMenuItems}
+            trigger={
+              <div className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-[#34314C] hover:bg-[#3f3b5c] border border-white/15 transition">
+                {profile.avatarUrl ? (
+                  <img
+                    src={profile.avatarUrl}
+                    alt={`${profile.firstName} ${profile.lastName}`}
+                    className="w-7 h-7 rounded-lg object-cover border border-white/20"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-lg bg-[#AEBBFD] text-[#1d1a27] font-black text-xs flex items-center justify-center">
+                    {initials}
+                  </div>
+                )}
+                <span className="hidden md:inline text-xs font-bold text-white max-w-[120px] truncate">
+                  {profile.firstName}
+                </span>
+                <ChevronDownIcon className="w-3.5 h-3.5 text-slate-300" />
+              </div>
+            }
           />
         </div>
       </div>
 
-      {/* Characteristic gradient line */}
-      <div className="mt-3 sm:mt-4 h-[3px] w-full rounded-full bg-gradient-to-r from-[#e76192] via-[#b6b3ff] to-[#45b7d1] opacity-90" />
-
-      {/* Tablet & Mobile Dropdown Navigation Menu */}
+      {/* Mobile Navigation Drawer */}
       {isMobileMenuOpen && (
-        <>
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden"
-            onClick={() => setIsMobileMenuOpen(false)}
-          />
-
-          {/* Dropdown Card */}
-          <div className="absolute left-4 right-4 top-full mt-2 bg-[#1e1b29] text-white border border-white/15 rounded-3xl p-5 shadow-2xl z-50 lg:hidden animate-in fade-in slide-in-from-top-2 duration-150 space-y-4">
-            
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <BrandLogo
-                  variant="brand-white"
-                  className="h-5 w-auto object-contain"
-                />
-              </div>
-              <span className="text-[11px] text-slate-400">
-                {profile.firstName} {profile.lastName}
-              </span>
-            </div>
-
-            {/* Navigation Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = currentTab === item.id;
-                return (
-                  <CleanSlateButton
-                    key={item.id}
-                    variant={isActive ? 'periwinkle' : 'dark'}
-                    size="sm"
-                    fullWidth
-                    onClick={() => handleSelectMobileTab(item.id)}
-                    className="!justify-between !py-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="w-4 h-4" />
-                      <span>{item.label}</span>
-                    </div>
-                    <ChevronRightIcon className="w-3.5 h-3.5 opacity-70" />
-                  </CleanSlateButton>
-                );
-              })}
-            </div>
-
-            {/* Bottom LIT Status bar */}
-            <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                <span className="text-slate-300 truncate">
-                  Trustee: {profile.litName || 'Sarah Jenkins, LIT'}
-                </span>
-              </div>
-              <CleanSlateButton
-                variant="dark-yellow"
-                size="xs"
-                rightIcon={ArrowRightIcon}
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  onOpenEmailLog();
-                }}
-                className="shrink-0"
-              >
-                Trustee Log
-              </CleanSlateButton>
-            </div>
-
+        <div className="lg:hidden border-t border-white/10 bg-[#1b1825] px-4 py-4 space-y-3 animate-in fade-in duration-150">
+          <div className="flex items-center justify-between pb-2 border-b border-white/10">
+            <BrandLogo variant="brand-white" className="h-5 w-auto object-contain" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#b6b3ff]">
+              Mobile Navigation
+            </span>
           </div>
-        </>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {SIDEBAR_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    isActive
+                      ? 'bg-[#F9F45D] text-[#1d1a27] border-[1.5px] border-[#010101]'
+                      : 'bg-[#242031] text-slate-200 border border-white/10 hover:bg-white/10'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? 'text-[#1d1a27]' : 'text-[#b6b3ff]'
+                    }`}
+                  />
+                  <span className="truncate">{item.mobileLabel || item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
-
     </header>
   );
 };
