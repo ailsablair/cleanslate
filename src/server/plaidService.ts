@@ -12,6 +12,10 @@ import {
 } from 'plaid/legacy';
 import type { BankAccount, Transaction } from '../types';
 import { inferForm65FromDescription } from '../lib/statementParser';
+import {
+  normalizeTransactionId,
+  toCleanSlatePlaidTransactionId,
+} from '../lib/transactionUtils';
 
 interface StoredPlaidItem {
   itemId: string;
@@ -243,7 +247,7 @@ function mapPlaidTransactions(
     const inferred = inferForm65FromDescription(description, signedForForm65);
 
     return {
-      id: `plaid-${tx.transaction_id}`,
+      id: toCleanSlatePlaidTransactionId(tx.transaction_id),
       userId,
       accountId: `plaid-${tx.account_id}`,
       company: description.slice(0, 90),
@@ -288,7 +292,7 @@ async function pullTransactionsSync(
       ...syncRes.data.removed
         .map((r: RemovedTransaction) => r.transaction_id)
         .filter(Boolean)
-        .map((id) => `plaid-${id}`)
+        .map((id) => toCleanSlatePlaidTransactionId(id))
     );
     cursor = syncRes.data.next_cursor;
     hasMore = syncRes.data.has_more;
@@ -458,7 +462,14 @@ export function getCachedPlaidDataForUser(userId?: string): {
   const transactions: Transaction[] = [];
   for (const item of targetItems) {
     if (Array.isArray(item.cachedAccounts)) accounts.push(...item.cachedAccounts);
-    if (Array.isArray(item.cachedTransactions)) transactions.push(...item.cachedTransactions);
+    if (Array.isArray(item.cachedTransactions)) {
+      transactions.push(
+        ...item.cachedTransactions.map((tx) => ({
+          ...tx,
+          id: normalizeTransactionId(tx.id),
+        }))
+      );
+    }
   }
 
   return {
@@ -533,6 +544,7 @@ export async function syncPlaidItemsForUser(userId?: string): Promise<{
       const removedSet = new Set(txSync.removedTransactionIds);
       const txById = new Map<string, Transaction>(
         (item.cachedTransactions || [])
+          .map((t) => ({ ...t, id: normalizeTransactionId(t.id) }))
           .filter((t) => !removedSet.has(t.id))
           .map((t) => [t.id, t])
       );

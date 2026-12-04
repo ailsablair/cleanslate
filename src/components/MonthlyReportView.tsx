@@ -22,7 +22,7 @@ import { generateMonthlyReportPDF } from '../lib/pdfReportGenerator';
 import { generateLITAuditPacketPDF } from '../lib/pdfAuditPacketGenerator';
 import { FloatingInput } from './FloatingInput';
 import { DropdownMenu, DropdownMenuItem } from './DropdownMenu';
-import { LitBotReportAssistant } from './LitBotReportAssistant';
+import { StatementUploadModal } from './StatementUploadModal';
 import { getMailtoUrl, formatCurrency } from '../lib/formatters';
 
 interface MonthlyReportViewProps {
@@ -202,27 +202,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     'propertyTaxesCondo': 'Requires copy of property tax assessment or condo fee statement for trustee verification.'
   };
 
-  const handleAttachReceiptToCategory = (category: string, receiptId: string) => {
-    const currentAttachments = activeReport.nonDiscretionary.attachments || {};
-    const updatedAttachments = {
-      ...currentAttachments,
-      [category]: [receiptId]
-    };
-    const updated = {
-      ...activeReport,
-      nonDiscretionary: {
-        ...activeReport.nonDiscretionary,
-        attachments: updatedAttachments
-      }
-    };
-    onUpdateReport(updated);
-  };
-
   return (
     <div className="px-4 sm:px-8 py-4 space-y-6 max-w-[1440px] mx-auto">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
-        {/* Left Column: HISTORY Card & LITbot AI Assistant (4 cols when open) */}
+        {/* Left Column: HISTORY Card (4 cols when open) */}
         {isHistoryOpen && (
           <div className="lg:col-span-4 space-y-6 animate-in fade-in duration-200">
             <div className="bg-white text-[#101010] rounded-3xl p-6 border-[1.5px] border-[#101010] shadow-[5px_6px_0px_#000000]">
@@ -309,18 +293,6 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 </CleanSlateButton>
               </div>
             </div>
-
-            {/* LITbot AI Assistant & Bank Statement Auto-Categorization Widget */}
-            <LitBotReportAssistant
-              activeReport={activeReport}
-              profile={profile}
-              receipts={receipts}
-              onUpdateReport={onUpdateReport}
-              onAttachReceiptToCategory={handleAttachReceiptToCategory}
-              onImportStatementTransactions={onImportStatementTransactions}
-              isStatementModalOpen={isStatementModalOpen}
-              setIsStatementModalOpen={setIsStatementModalOpen}
-            />
           </div>
         )}
 
@@ -413,7 +385,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed w-full">
-                  Upload your monthly bank or credit card statement to automatically populate earnings and expenses directly into these inputs, then refine with LITbot.
+                  Upload your monthly bank or credit card statement to automatically populate earnings and expenses directly into these inputs.
                 </p>
               </div>
             </div>
@@ -1055,14 +1027,28 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
         </div>
       )}
 
-      {/* PDF Download Toast Notification */}
+      {/* Bank Statement Import Modal (Jan 1 – Jan 30) */}
+      <StatementUploadModal
+        isOpen={isStatementModalOpen}
+        onClose={() => setIsStatementModalOpen(false)}
+        activeReport={activeReport}
+        profile={profile}
+        onUpdateReport={onUpdateReport}
+        onImportStatementTransactions={onImportStatementTransactions}
+        onSuccess={(msg) => {
+          setPdfSuccessToast(msg);
+          setTimeout(() => setPdfSuccessToast(null), 5000);
+        }}
+      />
+
+      {/* Download / Statement Toast Notification */}
       {pdfSuccessToast && (
         <div className="fixed bottom-6 left-6 max-w-sm bg-white text-[#101010] border-[1.5px] border-[#101010] rounded-2xl p-4 shadow-[5px_6px_0px_#000000] z-50 flex items-center gap-3 animate-in slide-in-from-bottom duration-300">
           <div className="w-8 h-8 rounded-xl bg-[#46e3a5] border border-[#101010] text-[#101010] flex items-center justify-center shrink-0">
             <CheckIcon className="w-4 h-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-extrabold uppercase text-[#101010] tracking-wider">PDF Report Downloaded</div>
+            <div className="text-[11px] font-extrabold uppercase text-[#101010] tracking-wider">Report Updated</div>
             <div className="text-xs text-[#4b4856] mt-0.5">{pdfSuccessToast}</div>
           </div>
         </div>

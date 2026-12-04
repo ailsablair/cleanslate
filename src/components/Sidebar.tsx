@@ -82,7 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className="hidden lg:flex w-64 xl:w-72 shrink-0 flex-col bg-[#1b1825] text-slate-100 border-r border-white/10 min-h-screen sticky top-0 h-screen select-none">
       {/* Brand Header */}
-      <div className="px-6 pt-6 pb-5 border-b border-white/10 space-y-3">
+      <div className="px-6 py-5 border-b border-white/10">
         <button
           type="button"
           onClick={() => onSelectTab('dashboard')}
@@ -90,12 +90,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <BrandLogo variant="brand-white" className="h-6 w-auto object-contain" />
         </button>
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400">
-          <span>OSB Form 65 Portal</span>
-          <span className="px-2 py-0.5 rounded-full bg-[#b6b3ff]/15 text-[#b6b3ff] border border-[#b6b3ff]/30">
-            Active Estate
-          </span>
-        </div>
       </div>
 
       {/* Navigation Sections */}

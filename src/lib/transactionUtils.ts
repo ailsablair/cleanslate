@@ -128,3 +128,58 @@ export function getProofRequirementInfo(tx: Transaction): {
     explanation: 'Discretionary day-to-day expenditure. Receipt proof is recommended for complete audit trails but not legally mandatory.'
   };
 }
+
+/**
+ * Computes two independent 32-bit FNV-1a hashes to produce a collision-resistant
+ * 7-character base-36 alphanumeric token (uppercase 0-9, A-Z).
+ */
+function hashTo7CharToken(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= c + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  const part1 = (h1 >>> 0).toString(36).toUpperCase().padStart(4, '0').slice(-4);
+  const part2 = (h2 >>> 0).toString(36).toUpperCase().padStart(3, '0').slice(-3);
+  return `${part1}${part2}`.slice(0, 7);
+}
+
+/**
+ * Maps a raw Plaid `transaction_id` to a deterministic CleanSlate ID (`CS-XXXXXXX`).
+ * Guaranteed <= 10 characters using only letters, numbers, and '-' dashes.
+ */
+export function toCleanSlatePlaidTransactionId(plaidTransactionId: string): string {
+  const raw = String(plaidTransactionId || '').trim();
+  const cleanSeed = raw.startsWith('plaid-') ? raw.slice(6) : raw;
+  return `CS-${hashTo7CharToken(`plaid:${cleanSeed}`)}`;
+}
+
+/**
+ * Generates a short CleanSlate transaction ID (<= 10 chars, letters/numbers/'-' only)
+ * for bank statement / report-imported transactions.
+ */
+export function createShortCleanSlateTxId(seed?: string): string {
+  const entropy = seed || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `CS-${hashTo7CharToken(`cs:${entropy}`)}`;
+}
+
+/**
+ * Ensures any legacy Plaid or overlong transaction ID conforms to CleanSlate's
+ * <= 10 character [A-Za-z0-9-] format.
+ */
+export function normalizeTransactionId(id: string): string {
+  const raw = String(id || '').trim();
+  if (!raw) return createShortCleanSlateTxId();
+  if (raw.startsWith('plaid-')) {
+    return toCleanSlatePlaidTransactionId(raw.slice(6));
+  }
+  if (/^[A-Za-z0-9-]{1,10}$/.test(raw)) {
+    return raw;
+  }
+  return `CS-${hashTo7CharToken(raw)}`;
+}
+

@@ -58,6 +58,10 @@ import { db } from './lib/firebase';
 import { doc, getDoc, setDoc, getDocFromServer } from 'firebase/firestore';
 import { MailIcon } from './components/ui/CleanSlateIcons';
 import { applyTransactionsToMonthlyReport } from './lib/form65ReportUpdater';
+import {
+  createShortCleanSlateTxId,
+  normalizeTransactionId,
+} from './lib/transactionUtils';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>(() => {
@@ -90,7 +94,11 @@ export default function App() {
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
     const saved = localStorage.getItem('cleanslate_txs');
-    return saved ? JSON.parse(saved) : INITIAL_TRANSACTIONS;
+    const parsed: Transaction[] = saved ? JSON.parse(saved) : INITIAL_TRANSACTIONS;
+    return parsed.map((tx) => ({
+      ...tx,
+      id: normalizeTransactionId(tx.id),
+    }));
   });
 
   const [monthlyReports, setMonthlyReports] = useState<MonthlyReport[]>(() => {
@@ -332,7 +340,7 @@ export default function App() {
 
   const mergeSyncedTransactions = (incoming: Transaction[], removedIds: string[] = []) => {
     if (incoming.length === 0 && removedIds.length === 0) return;
-    const removedSet = new Set(removedIds);
+    const removedSet = new Set(removedIds.map((id) => normalizeTransactionId(id)));
     setTransactions(prev => {
       const kept = prev.filter(t => !removedSet.has(t.id));
       const existingById = new Map(kept.map(t => [t.id, t]));
@@ -341,7 +349,11 @@ export default function App() {
       );
 
       const newItems: Transaction[] = [];
-      for (const tx of incoming) {
+      for (const rawTx of incoming) {
+        const tx: Transaction = {
+          ...rawTx,
+          id: normalizeTransactionId(rawTx.id),
+        };
         if (existingById.has(tx.id)) {
           existingById.set(tx.id, { ...existingById.get(tx.id)!, ...tx });
           continue;
@@ -405,7 +417,7 @@ export default function App() {
     const withIds: Transaction[] = importedTxs.map((tx, idx) => ({
       ...tx,
       accountId: tx.accountId || targetAccountId,
-      id: `stmt-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`
+      id: createShortCleanSlateTxId(`stmt-${Date.now()}-${idx}-${tx.company}-${tx.amount}`)
     }));
     mergeSyncedTransactions(withIds);
     triggerConfirmQueueForBatch(withIds);
@@ -417,7 +429,7 @@ export default function App() {
   ) => {
     const withIds: Transaction[] = importedTxs.map((tx, idx) => ({
       ...tx,
-      id: `repstmt-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`
+      id: createShortCleanSlateTxId(`rep-${Date.now()}-${idx}-${tx.company}-${tx.amount}`)
     }));
     mergeSyncedTransactions(withIds);
 
@@ -579,7 +591,7 @@ export default function App() {
       case 'dashboard': return 'DASHBOARD';
       case 'monthly-reports': return 'MONTHLY REPORT(S)';
       case 'discharge-pathway': return 'PATHWAY TO DISCHARGE';
-      case 'simulator': return 'VIRTUAL LIT & SURPLUS SIMULATOR';
+      case 'simulator': return 'SURPLUS SIMULATOR';
       case 'spending-trends': return 'SPENDING TRENDS & GOALS';
       case 'bank-accounts': return 'BANK ACCOUNT(S)';
       case 'receipts': return 'DOCUMENTS, PRESCRIPTIONS & RECEIPTS';
@@ -669,6 +681,7 @@ export default function App() {
           {currentTab === 'simulator' && (
             <SurplusSimulatorView
               profile={profile}
+              activeReport={monthlyReports.find(r => r.id === currentReportId) || monthlyReports[0]}
               onNavigateToReports={() => setCurrentTab('monthly-reports')}
               onNavigateToPathway={() => setCurrentTab('discharge-pathway')}
             />
